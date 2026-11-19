@@ -1,0 +1,20 @@
+# Expected output of Flash Player 32 on Linux and macOS, and on Windows.
+num_ticks = 1
+known_failure = true
+
+[[compilers]]
+type = "Asc"
+target = "test.swf"
+class = "Test"
+scripts = ["Test.as"]
+swf_version = 15
+
+[subtests.flash_unix]
+filter = 'any(os = "linux", os = "macos")'
+output_path = "output.unix.txt"
+
+[subtests.flash_windows]
+filter = 'os = "windows"'
+output_path = "output.windows.txt"
+# Ruffle doesn't emulate the math of Flash Player for Windows.
+known_failure.ruffle_check = false
