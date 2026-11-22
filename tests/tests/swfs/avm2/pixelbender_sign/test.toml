@@ -2,3 +2,43 @@ num_ticks = 1
 
 [player_options]
 with_renderer = { optional = false, quality = "high" }
+
+[[compilers]]
+type = "Pbasm"
+target = "sign.pbj"
+source = "sign.pbasm"
+
+[[compilers]]
+type = "Pbasm"
+target = "sign4.pbj"
+source = "sign4.pbasm"
+
+[[compilers]]
+type = "Pbasm"
+target = "sign_ff.pbj"
+source = "sign_ff.pbasm"
+
+[[compilers]]
+type = "Pbasm"
+target = "sign_fi.pbj"
+source = "sign_fi.pbasm"
+
+[[compilers]]
+type = "Pbasm"
+target = "sign_if.pbj"
+source = "sign_if.pbasm"
+
+[[compilers]]
+type = "Pbasm"
+target = "sign_ii.pbj"
+source = "sign_ii.pbasm"
+
+[[compilers]]
+type = "Pbasm"
+target = "sign_inplace.pbj"
+source = "sign_inplace.pbasm"
+
+[[compilers]]
+type = "Pbasm"
+target = "sign_multi.pbj"
+source = "sign_multi.pbasm"
