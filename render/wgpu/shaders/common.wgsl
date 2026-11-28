@@ -20,6 +20,15 @@ struct common__Transforms {
     add_color: vec4<f32>,
 };
 
+/// The transforms of one chunk of draws, indexed by instance.
+///
+/// The array is wrapped in a struct so that ANGLE's D3D11 backend keeps the
+/// uniform block a constant buffer. It turns blocks whose only member is a
+/// large array into a StructuredBuffer, which not all devices support.
+struct common__TransformsChunk {
+    items: array<common__Transforms, max_transforms>,
+};
+
 /// The vertex format shared among most shaders.
 struct common__VertexInput {
     /// The position of the vertex in object space.
