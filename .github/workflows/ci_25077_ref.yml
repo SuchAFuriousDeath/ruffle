@@ -1,0 +1,71 @@
+name: ci-25077 D3D11 reference rasterizer
+
+on:
+  push:
+    branches: [ci-25077-ref-exp]
+  workflow_dispatch:
+
+env:
+  # Run whose angle-out artifact holds the fxc-compiled ANGLE shaders (out/cso).
+  CSO_RUN_ID: "46514968761"
+
+jobs:
+  ref:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: exp }
+      - uses: actions/download-artifact@v8
+        with:
+          name: angle-out
+          path: prev
+          run-id: ${{ env.CSO_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build probe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          cl /nologo /EHsc /Fe:d3d11_probe.exe exp/ci-25077/d3d11_probe.cpp d3d11.lib
+          Get-WindowsCapability -Online -Name "Tools.Graphics*" | Format-List Name, State | Out-String | Tee-Object out/ref_check.txt
+          [System.Environment]::OSVersion.Version | Out-String | Tee-Object -Append out/ref_check.txt
+      - name: Before installing anything
+        shell: pwsh
+        run: exp/ci-25077/ref_check.ps1 "before"
+      - name: (a) Graphics Tools optional feature
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-WindowsCapability -Online -Name Tools.Graphics.DirectX~~~~0.0.1.0 | Out-String | Tee-Object -Append out/ref_check.txt
+          exp/ci-25077/ref_check.ps1 "after Graphics Tools"
+      - name: (b) Windows SDK 8.1
+        continue-on-error: true
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          choco install windows-sdk-8.1 -y --no-progress 2>&1 | Select-Object -Last 15 | Out-String | Tee-Object -Append out/ref_check.txt
+          exp/ci-25077/ref_check.ps1 "after Windows SDK 8.1"
+      - name: (c) DirectX SDK June 2010
+        continue-on-error: true
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          choco install directx-sdk -y --no-progress 2>&1 | Select-Object -Last 15 | Out-String | Tee-Object -Append out/ref_check.txt
+          exp/ci-25077/ref_check.ps1 "after DirectX SDK"
+      - name: Shader, SRV and draw tests on REFERENCE
+        if: always()
+        shell: pwsh
+        run: |
+          $env:PROBE_DRIVER = "ref"
+          $files = (Get-ChildItem prev\cso\*color*.cso | Sort-Object Name).FullName
+          ./d3d11_probe.exe @files 2>&1 | Tee-Object out/ref_probe.txt
+          foreach ($v in "master", "fix") {
+            $sb = if ($v -eq "master") { "1" } else { "0" }
+            foreach ($p in "4_0", "4_1") {
+              ./d3d11_probe.exe draw prev/cso/d3d11.$v.color.vert.vs_$p.cso prev/cso/d3d11.$v.color.frag.ps_$p.cso $sb 2>&1 | Tee-Object -Append out/ref_draw.txt
+            }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: ref-out, path: out }

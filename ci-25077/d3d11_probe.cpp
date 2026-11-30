@@ -3,6 +3,7 @@
 // HRESULTs of creating each shader and a structured buffer + SRV like the one
 // ANGLE binds for a StructuredBuffer uniform block.
 #include <d3d11.h>
+#include <dxgi.h>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -20,6 +21,21 @@ static void pickDriver() {
         g_driver = D3D_DRIVER_TYPE_REFERENCE;
         g_driverName = "REFERENCE";
     }
+}
+
+static void printAdapter(ID3D11Device *dev) {
+    IDXGIDevice *dxgi = nullptr;
+    if (FAILED(dev->QueryInterface(__uuidof(IDXGIDevice), (void **)&dxgi))) {
+        printf("  adapter: (no IDXGIDevice)\n");
+        return;
+    }
+    IDXGIAdapter *ad = nullptr;
+    DXGI_ADAPTER_DESC d = {};
+    if (SUCCEEDED(dxgi->GetAdapter(&ad)) && SUCCEEDED(ad->GetDesc(&d))) {
+        printf("  adapter: \"%ls\" vendor=0x%04x device=0x%04x\n", d.Description, d.VendorId, d.DeviceId);
+    }
+    if (ad) ad->Release();
+    dxgi->Release();
 }
 
 static void dumpMessages(ID3D11Device *dev) {
@@ -57,6 +73,7 @@ static int drawTest(const char *vsPath, const char *psPath, bool structured) {
                                        &levels[l], 1, D3D11_SDK_VERSION, &dev, &got, &ctx);
         printf("== draw %s / %s structured=%d on %s FL %s: hr=0x%08lx got=0x%x\n", vsPath, psPath, structured, g_driverName, names[l], hr, got);
         if (FAILED(hr)) continue;
+        printAdapter(dev);
         ID3D11VertexShader *vs = nullptr;
         ID3D11PixelShader *ps = nullptr;
         printf("  CreateVertexShader hr=0x%08lx\n", dev->CreateVertexShader(vsCode.data(), vsCode.size(), nullptr, &vs));
@@ -167,6 +184,7 @@ int main(int argc, char **argv) {
         }
         printf("== %s requested FL %s: hr=0x%08lx got=0x%x debug_layer=%d\n", g_driverName, names[l], hr, got, debug);
         if (FAILED(hr)) continue;
+        printAdapter(dev);
         D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS opt = {};
         dev->CheckFeatureSupport(D3D11_FEATURE_D3D10_X_HARDWARE_OPTIONS, &opt, sizeof(opt));
         printf("  ComputeShaders_Plus_RawAndStructuredBuffers_Via_Shader_4_x=%d\n",
