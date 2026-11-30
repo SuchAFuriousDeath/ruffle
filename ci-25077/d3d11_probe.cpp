@@ -70,6 +70,8 @@ static int drawTest(const char *vsPath, const char *psPath, bool structured) {
             t[0] = t[5] = t[10] = t[15] = 1;
             for (int k = 16; k < 20; ++k) t[k] = 1;
         }
+        // Globals (element 0 of b2): map z = 0 to depth 0 after ANGLE's z * 2 - w.
+        data[11] = data[14] = 0.5f;
         D3D11_SUBRESOURCE_DATA init = {data.data()};
         D3D11_BUFFER_DESC cbd = {96 * 512, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
         ID3D11Buffer *cbs[4] = {};
@@ -101,6 +103,10 @@ static int drawTest(const char *vsPath, const char *psPath, bool structured) {
         ctx->OMSetRenderTargets(1, &rtv, nullptr);
         D3D11_VIEWPORT vp = {0, 0, 16, 16, 0, 1};
         ctx->RSSetViewports(1, &vp);
+        D3D11_RASTERIZER_DESC rd = {D3D11_FILL_SOLID, D3D11_CULL_NONE, FALSE, 0, 0, 0, FALSE, FALSE, FALSE, FALSE};
+        ID3D11RasterizerState *rs = nullptr;
+        dev->CreateRasterizerState(&rd, &rs);
+        ctx->RSSetState(rs);
         UINT stride = 24, off = 0;
         ctx->IASetVertexBuffers(0, 1, &vb, &stride, &off);
         ctx->IASetInputLayout(il);
