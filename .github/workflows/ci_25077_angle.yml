@@ -53,6 +53,12 @@ jobs:
           cd pw
           node angle_probe.mjs ../glsl ../out d3d11 -- --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
           node angle_probe.mjs ../glsl ../out d3d11warp -- --use-angle=d3d11-warp --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
+      - name: Run the reporter probe page
+        shell: bash
+        run: |
+          cp exp/ci-25077/run_page.mjs pw/
+          cd pw
+          node run_page.mjs ../exp/ci-25077/25077-webgl-probe.html ../out/probe_page.d3d11.txt --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
       - name: Compile ANGLE's HLSL with fxc
         shell: pwsh
         run: |

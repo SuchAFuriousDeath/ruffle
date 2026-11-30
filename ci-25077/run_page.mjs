@@ -1,0 +1,12 @@
+import { chromium } from "playwright";
+const [page_, outFile, ...args] = process.argv.slice(2);
+const browser = await chromium.launch({ headless: process.env.HEADLESS === "1", args });
+const page = await browser.newPage();
+const { pathToFileURL } = await import("node:url");
+await page.goto(pathToFileURL((await import("node:path")).resolve(page_)).href);
+await page.click("#run");
+await page.waitForFunction(() => document.getElementById("out").value.includes("done."), null, { timeout: 120000 }).catch(() => {});
+const text = await page.$eval("#out", (e) => e.value);
+(await import("node:fs")).writeFileSync(outFile, text);
+console.log(text);
+await browser.close();
