@@ -5,7 +5,7 @@ import path from "node:path";
 
 const [root, outDir, flagName, sep, ...chromeArgs] = process.argv.slice(2);
 fs.mkdirSync(outDir, { recursive: true });
-const browser = await chromium.launch({ headless: false, args: chromeArgs });
+const browser = await chromium.launch({ headless: process.env.HEADLESS === "1", args: chromeArgs });
 const page = await browser.newPage();
 page.on("console", (m) => console.log("[console]", m.text()));
 await page.goto("about:blank");

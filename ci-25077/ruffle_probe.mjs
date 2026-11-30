@@ -7,7 +7,8 @@ import path from "node:path";
 
 const argv = process.argv.slice(2);
 const sep = argv.indexOf("--");
-const [root, outDir, label, ...swfs] = argv.slice(0, sep);
+const [rootArg, outDir, label, ...swfs] = argv.slice(0, sep);
+const root = path.resolve(rootArg);
 const chromeArgs = argv.slice(sep + 1);
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -30,7 +31,7 @@ p.ruffle().load("/" + new URLSearchParams(location.search).get("swf"));
     return;
   }
   const file = path.join(root, url);
-  if (!file.startsWith(path.resolve(root)) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404); res.end(); return;
   }
   res.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream" });
@@ -38,7 +39,7 @@ p.ruffle().load("/" + new URLSearchParams(location.search).get("swf"));
 });
 await new Promise((r) => server.listen(8123, "127.0.0.1", r));
 
-const browser = await chromium.launch({ headless: false, args: chromeArgs });
+const browser = await chromium.launch({ headless: process.env.HEADLESS === "1", args: chromeArgs });
 const summary = { label, chromeArgs, swfs: {} };
 for (const swf of swfs) {
   const page = await browser.newPage({ viewport: { width: 600, height: 450 } });
@@ -47,11 +48,17 @@ for (const swf of swfs) {
   page.on("pageerror", (e) => logs.push(`[pageerror] ${e}`));
   await page.goto(`http://127.0.0.1:8123/page.html?swf=${encodeURIComponent(swf)}`);
   await page.waitForTimeout(15000);
+  const webgl = await page.evaluate(() => {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const dri = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    return dri ? gl.getParameter(dri.UNMASKED_RENDERER_WEBGL) : null;
+  });
+  logs.push(`[probe] WebGL2 renderer in this page: ${webgl}`);
   const name = swf.replace(/[\\/]/g, "_");
   await page.screenshot({ path: path.join(outDir, `${label}.${name}.png`), clip: { x: 0, y: 0, width: 550, height: 400 } });
   fs.writeFileSync(path.join(outDir, `${label}.${name}.log.txt`), logs.join("\n"));
   summary.swfs[swf] = {
-    rendererLines: logs.filter((l) => /renderer|Shader|shader|wgpu|panic|error/i.test(l)).slice(0, 40),
+    rendererLines: logs.filter((l) => /renderer|Shader|shader|wgpu|panic|error|probe/i.test(l)).slice(0, 40),
   };
   console.log(label, swf, JSON.stringify(summary.swfs[swf], null, 1));
   await page.close();

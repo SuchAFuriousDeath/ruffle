@@ -80,6 +80,8 @@ jobs:
           cl /nologo /EHsc /Fe:d3d11_probe.exe exp/ci-25077/d3d11_probe.cpp d3d11.lib
           $files = (Get-ChildItem out\cso\*.cso | Sort-Object Name).FullName
           ./d3d11_probe.exe @files 2>&1 | Tee-Object out/d3d11_probe.txt
+          ./d3d11_probe.exe draw out/cso/d3d11.master.color.vert.vs_4_1.cso out/cso/d3d11.master.color.frag.ps_4_1.cso 1 2>&1 | Tee-Object out/d3d11_draw.txt
+          ./d3d11_probe.exe draw out/cso/d3d11.fix.color.vert.vs_4_1.cso out/cso/d3d11.fix.color.frag.ps_4_1.cso 0 2>&1 | Tee-Object -Append out/d3d11_draw.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: angle-out, path: out }

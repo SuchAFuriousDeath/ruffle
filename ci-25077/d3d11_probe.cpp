@@ -25,7 +25,113 @@ static void dumpMessages(ID3D11Device *dev) {
     q->Release();
 }
 
+static std::vector<char> readFile(const char *p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::vector<char>((std::istreambuf_iterator<char>(f)), {});
+}
+
+// Draws one instanced triangle with color.vert/color.frag bytecode, binding
+// either a structured-buffer SRV at VS t0 (master) or a constant buffer at
+// VS b3 (fix), and reports debug-layer messages and the device state.
+static int drawTest(const char *vsPath, const char *psPath, bool structured) {
+    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0};
+    const char *names[] = {"10_1", "11_0"};
+    auto vsCode = readFile(vsPath), psCode = readFile(psPath);
+    for (int l = 0; l < 2; ++l) {
+        ID3D11Device *dev = nullptr;
+        ID3D11DeviceContext *ctx = nullptr;
+        D3D_FEATURE_LEVEL got;
+        HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_DEBUG,
+                                       &levels[l], 1, D3D11_SDK_VERSION, &dev, &got, &ctx);
+        printf("== draw %s / %s structured=%d on WARP FL %s: hr=0x%08lx got=0x%x\n", vsPath, psPath, structured, names[l], hr, got);
+        if (FAILED(hr)) continue;
+        ID3D11VertexShader *vs = nullptr;
+        ID3D11PixelShader *ps = nullptr;
+        printf("  CreateVertexShader hr=0x%08lx\n", dev->CreateVertexShader(vsCode.data(), vsCode.size(), nullptr, &vs));
+        printf("  CreatePixelShader hr=0x%08lx\n", dev->CreatePixelShader(psCode.data(), psCode.size(), nullptr, &ps));
+        D3D11_INPUT_ELEMENT_DESC ie[] = {
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        };
+        ID3D11InputLayout *il = nullptr;
+        printf("  CreateInputLayout hr=0x%08lx\n", dev->CreateInputLayout(ie, 2, vsCode.data(), vsCode.size(), &il));
+        dumpMessages(dev);
+
+        float verts[3][6] = {{0, 0, 1, 1, 1, 1}, {1, 0, 1, 1, 1, 1}, {0, 1, 1, 1, 1, 1}};
+        D3D11_BUFFER_DESC vbd = {sizeof(verts), D3D11_USAGE_DEFAULT, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+        D3D11_SUBRESOURCE_DATA vinit = {verts};
+        ID3D11Buffer *vb = nullptr;
+        dev->CreateBuffer(&vbd, &vinit, &vb);
+
+        // Identity matrices for globals and every transform, white mult color.
+        std::vector<float> data(96 / 4 * 512, 0.0f);
+        for (int i = 0; i < 512; ++i) {
+            float *t = &data[i * 24];
+            t[0] = t[5] = t[10] = t[15] = 1;
+            for (int k = 16; k < 20; ++k) t[k] = 1;
+        }
+        D3D11_SUBRESOURCE_DATA init = {data.data()};
+        D3D11_BUFFER_DESC cbd = {96 * 512, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
+        ID3D11Buffer *cbs[4] = {};
+        for (auto &cb : cbs) dev->CreateBuffer(&cbd, &init, &cb);
+        ctx->VSSetConstantBuffers(0, 4, cbs);
+        ctx->PSSetConstantBuffers(0, 4, cbs);
+        if (structured) {
+            D3D11_BUFFER_DESC sbd = {96 * 512, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0,
+                                     D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, 96};
+            ID3D11Buffer *sb = nullptr;
+            printf("  CreateBuffer(structured) hr=0x%08lx\n", dev->CreateBuffer(&sbd, &init, &sb));
+            D3D11_SHADER_RESOURCE_VIEW_DESC sd = {};
+            sd.Format = DXGI_FORMAT_UNKNOWN;
+            sd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+            sd.Buffer.NumElements = 512;
+            ID3D11ShaderResourceView *srv = nullptr;
+            printf("  CreateShaderResourceView hr=0x%08lx\n", dev->CreateShaderResourceView(sb, &sd, &srv));
+            ctx->VSSetShaderResources(0, 1, &srv);
+            dumpMessages(dev);
+        }
+
+        D3D11_TEXTURE2D_DESC td = {16, 16, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET, 0, 0};
+        ID3D11Texture2D *rt = nullptr;
+        dev->CreateTexture2D(&td, nullptr, &rt);
+        ID3D11RenderTargetView *rtv = nullptr;
+        dev->CreateRenderTargetView(rt, nullptr, &rtv);
+        float clear[4] = {0, 0, 0, 0};
+        ctx->ClearRenderTargetView(rtv, clear);
+        ctx->OMSetRenderTargets(1, &rtv, nullptr);
+        D3D11_VIEWPORT vp = {0, 0, 16, 16, 0, 1};
+        ctx->RSSetViewports(1, &vp);
+        UINT stride = 24, off = 0;
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &off);
+        ctx->IASetInputLayout(il);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->VSSetShader(vs, nullptr, 0);
+        ctx->PSSetShader(ps, nullptr, 0);
+        ctx->DrawInstanced(3, 1, 0, 0);
+
+        td.Usage = D3D11_USAGE_STAGING;
+        td.BindFlags = 0;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ID3D11Texture2D *st = nullptr;
+        dev->CreateTexture2D(&td, nullptr, &st);
+        ctx->CopyResource(st, rt);
+        D3D11_MAPPED_SUBRESOURCE m = {};
+        hr = ctx->Map(st, 0, D3D11_MAP_READ, 0, &m);
+        int lit = 0;
+        if (SUCCEEDED(hr)) {
+            for (int y = 0; y < 16; ++y)
+                for (int x = 0; x < 16; ++x)
+                    if (((unsigned char *)m.pData)[y * m.RowPitch + x * 4 + 3]) ++lit;
+            ctx->Unmap(st, 0);
+        }
+        printf("  Draw done: map hr=0x%08lx, pixels with alpha>0: %d/256, removed reason=0x%08lx\n", hr, lit, dev->GetDeviceRemovedReason());
+        dumpMessages(dev);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 5 && std::string(argv[1]) == "draw") return drawTest(argv[2], argv[3], argv[4][0] == '1');
     D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0};
     const char *names[] = {"10_1", "11_0"};
     for (int l = 0; l < 2; ++l) {
