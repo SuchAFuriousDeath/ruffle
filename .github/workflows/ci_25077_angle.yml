@@ -8,6 +8,8 @@ on:
 env:
   MASTER_REF: ebaaae867d3a9ab536ddd4c8ae7ae2aefc7ec6e2
   FIX_REF: ci-25077-fix
+  # Run that built selfhosted-master / selfhosted-fix (web job).
+  WEB_RUN_ID: "46507682519"
 
 jobs:
   glsl:
@@ -55,7 +57,7 @@ jobs:
         shell: pwsh
         run: |
           $fxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe" | Sort-Object FullName | Select-Object -Last 1
-          New-Item -ItemType Directory -Force out/filled | Out-Null
+          New-Item -ItemType Directory -Force out/filled, out/cso | Out-Null
           $log = "out/fxc_results.txt"
           "fxc: $($fxc.FullName)" | Out-File $log
           foreach ($f in Get-ChildItem out\d3d11.*.hlsl) {
@@ -63,13 +65,21 @@ jobs:
             python -I exp/ci-25077/fill_angle_hlsl.py $f.FullName $filled
             $profiles = if ($f.Name -like "*.vert.hlsl") { "vs_4_1", "vs_5_0" } else { "ps_4_1", "ps_5_0" }
             foreach ($p in $profiles) {
-              $o = & $fxc.FullName /nologo /T $p /E main /Fo NUL $filled 2>&1 | Out-String
+              $cso = "out/cso/$($f.BaseName).$p.cso"
+              $o = & $fxc.FullName /nologo /T $p /E main /Fo $cso $filled 2>&1 | Out-String
               $code = $LASTEXITCODE
               $line = "== $($f.Name) $p exit=$code`n$o"
               Write-Host $line
               $line | Out-File -Append $log
             }
           }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Create the shaders on WARP at FL 10_1 and 11_0
+        shell: pwsh
+        run: |
+          cl /nologo /EHsc /Fe:d3d11_probe.exe exp/ci-25077/d3d11_probe.cpp d3d11.lib
+          $files = (Get-ChildItem out\cso\*.cso | Sort-Object Name).FullName
+          ./d3d11_probe.exe @files 2>&1 | Tee-Object out/d3d11_probe.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: angle-out, path: out }
@@ -109,15 +119,22 @@ jobs:
           path: web/packages/selfhosted/dist
 
   ruffle:
-    needs: web
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7
         with: { path: exp }
       - uses: actions/download-artifact@v8
-        with: { name: selfhosted-master, path: site-master/ruffle }
+        with:
+          name: selfhosted-master
+          path: site-master/ruffle
+          run-id: ${{ env.WEB_RUN_ID }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
-        with: { name: selfhosted-fix, path: site-fix/ruffle }
+        with:
+          name: selfhosted-fix
+          path: site-fix/ruffle
+          run-id: ${{ env.WEB_RUN_ID }}
+          github-token: ${{ github.token }}
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - name: Install Playwright
@@ -128,7 +145,7 @@ jobs:
         shell: bash
         run: |
           for v in master fix; do
-            for t in simple_shapes/gradients simple_shapes/masks cache_as_bitmap; do
+            for t in simple_shapes/gradients/gradients simple_shapes/masks cache_as_bitmap/nested_color_transform; do
               mkdir -p site-$v/visual/$t
               cp exp/tests/tests/swfs/visual/$t/test.swf site-$v/visual/$t/
               mkdir -p out/expected/$t; cp exp/tests/tests/swfs/visual/$t/*.png out/expected/$t/ || true
@@ -137,7 +154,7 @@ jobs:
           cp exp/ci-25077/*.mjs pw/
           cd pw
           for v in master fix; do
-            node ruffle_probe.mjs ../site-$v ../out $v visual/simple_shapes/gradients/test.swf visual/simple_shapes/masks/test.swf visual/cache_as_bitmap/test.swf -- --use-angle=d3d11 --ignore-gpu-blocklist || true
+            node ruffle_probe.mjs ../site-$v ../out $v visual/simple_shapes/gradients/gradients/test.swf visual/simple_shapes/masks/test.swf visual/cache_as_bitmap/nested_color_transform/test.swf -- --use-angle=d3d11 --ignore-gpu-blocklist || true
           done
       - uses: actions/upload-artifact@v7
         if: always()
