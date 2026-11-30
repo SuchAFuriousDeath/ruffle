@@ -53,12 +53,15 @@ jobs:
           cd pw
           node angle_probe.mjs ../glsl ../out d3d11 -- --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
           node angle_probe.mjs ../glsl ../out d3d11warp -- --use-angle=d3d11-warp --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
+          node angle_probe.mjs ../glsl ../out d3d11-disable-sb -- --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions --disable-angle-features=allowTranslateUniformBlockToStructuredBuffer || true
+          node angle_probe.mjs ../glsl ../out d3d11-enable-sb -- --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions --enable-angle-features=allowTranslateUniformBlockToStructuredBuffer || true
       - name: Run the reporter probe page
         shell: bash
         run: |
           cp exp/ci-25077/run_page.mjs pw/
           cd pw
           node run_page.mjs ../exp/ci-25077/25077-webgl-probe.html ../out/probe_page.d3d11.txt --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
+          node run_page.mjs ../exp/ci-25077/25077-webgl-probe.html ../out/probe_page.d3d11-disable-sb.txt --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions --disable-angle-features=allowTranslateUniformBlockToStructuredBuffer || true
       - name: Compile ANGLE's HLSL with fxc
         shell: pwsh
         run: |
@@ -66,7 +69,7 @@ jobs:
           New-Item -ItemType Directory -Force out/filled, out/cso | Out-Null
           $log = "out/fxc_results.txt"
           "fxc: $($fxc.FullName)" | Out-File $log
-          foreach ($f in Get-ChildItem out\d3d11.*.hlsl) {
+          foreach ($f in Get-ChildItem out\d3d11.*.hlsl | Where-Object { $_.Name -notlike "d3d11-*" -and $_.Name -notlike "d3d11warp*" }) {
             $filled = "out/filled/$($f.Name)"
             python -I exp/ci-25077/fill_angle_hlsl.py $f.FullName $filled
             $profiles = if ($f.Name -like "*.vert.hlsl") { "vs_4_0", "vs_4_1", "vs_5_0" } else { "ps_4_0", "ps_4_1", "ps_5_0" }

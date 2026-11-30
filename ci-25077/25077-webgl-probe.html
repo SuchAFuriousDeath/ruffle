@@ -62,11 +62,11 @@ function excerpt(src) {
   return keep.slice(0, 8).map((l) => "    | " + l.trim()).join("\n") || "(no block lines found)";
 }
 
-async function test(variant, name, n) {
+async function test(variant, name, n, label = variant) {
   const src = SHADERS[variant][name];
   const vs = src.vert.replaceAll("[512]", "[" + n + "]");
   const { gl, events } = newContext();
-  if (!gl) { log(`${variant}/${name}: WebGL2 context creation FAILED ${events.join("; ")}`); return; }
+  if (!gl) { log(`${label}/${name}: WebGL2 context creation FAILED ${events.join("; ")}`); return; }
   const dbg = gl.getExtension("WEBGL_debug_shaders");
   const t0 = performance.now();
   const mk = (type, s) => { const sh = gl.createShader(type); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
@@ -83,7 +83,7 @@ async function test(variant, name, n) {
   const linkLog = gl.getProgramInfoLog(prog);
   const t2 = performance.now();
   await sleep(300);
-  log(`${variant}/${name}: vertex compile=${vOk} fragment compile=${fOk} link=${linkOk} ` +
+  log(`${label}/${name}: vertex compile=${vOk} fragment compile=${fOk} link=${linkOk} ` +
       `(compile ${Math.round(t1 - t0)} ms, link ${Math.round(t2 - t1)} ms) contextLost=${gl.isContextLost()} glError=${gl.getError()}`);
   if (vLog) log("  vertex log: " + vLog.trim());
   if (fLog) log("  fragment log: " + fLog.trim());
@@ -98,6 +98,13 @@ async function run(includeCurrent) {
   log("Ruffle WebGL shader probe, " + new Date().toISOString());
   const n = environment();
   if (n === null) return done();
+  log("-- smaller transform arrays (link-time comparison) --");
+  for (const [variant, m] of [["fix", 16], ["fix", 49], ["fix", 128], ["master", 16], ["master", 49]]) {
+    log("testing " + variant + "/color with " + m + " transforms ...");
+    await sleep(50);
+    await test(variant, "color", m, `${variant}[${m}]`);
+  }
+  log("-- shaders as Ruffle builds them (" + n + " transforms) --");
   for (const variant of includeCurrent ? ["old", "fix", "master"] : ["old", "fix"]) {
     for (const name of Object.keys(SHADERS[variant])) {
       log((variant === "master" ? "[current] " : "") + "testing " + variant + "/" + name + " ...");
