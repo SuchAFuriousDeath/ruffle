@@ -7,7 +7,7 @@ use wgpu::util::StagingBelt;
 
 // [NA] The higher this value is, the more memory we'll reserve - ideally we can dynamically allocate this
 // but for now this feels reasonable
-const MAX_TRANSFORMS_PER_CHUNK: u64 = 512;
+const MAX_TRANSFORMS_PER_CHUNK: u64 = 49;
 
 pub struct ChunkBuffers {
     pub transforms: wgpu::Buffer,
