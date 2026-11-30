@@ -1,0 +1,104 @@
+name: ci-25077 faked FL 10_1 hardware in Chromium
+
+on:
+  push:
+    branches: [ci-25077-hook-exp]
+  workflow_dispatch:
+
+env:
+  WEB_RUN_ID: "46507682519"
+  CSO_RUN_ID: "46514968761"
+
+jobs:
+  web-cap49:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: ci-25077-cap49 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - run: cargo install --locked wasm-bindgen-cli --version 0.2.127
+      - name: Build selfhosted
+        working-directory: web
+        shell: bash -l {0}
+        run: |
+          git log --oneline -2
+          grep -n "MAX_TRANSFORMS_PER_CHUNK: u64" ../render/wgpu/src/surface/buffers.rs
+          npm ci
+          npm run build --workspace=ruffle-core
+          npm run build --workspace=ruffle-selfhosted
+      - uses: actions/upload-artifact@v7
+        with: { name: selfhosted-cap49, path: web/packages/selfhosted/dist }
+
+  hook:
+    needs: web-cap49
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: exp }
+      - uses: actions/download-artifact@v8
+        with: { name: selfhosted-master, path: site-master/ruffle, run-id: "${{ env.WEB_RUN_ID }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v8
+        with: { name: selfhosted-fix, path: site-fix/ruffle, run-id: "${{ env.WEB_RUN_ID }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v8
+        with: { name: selfhosted-cap49, path: site-cap49/ruffle }
+      - uses: actions/download-artifact@v8
+        with: { name: angle-out, path: prev, run-id: "${{ env.CSO_RUN_ID }}", github-token: "${{ github.token }}" }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Install tools
+        shell: bash
+        run: |
+          mkdir pw out && cd pw && npm init -y >/dev/null && npm i playwright@1.65.1 && npx playwright install chromium
+          pip install frida==17.29.0
+          cp ../exp/ci-25077/{d3d11_hook.js,hook_run.py,hook_tasks.mjs,reg_trace.js,reg_trace.py,25077-webgl-probe.html} .
+          for v in master fix cap49; do mkdir -p ../site-$v/visual/g && cp ../exp/tests/tests/swfs/visual/simple_shapes/gradients/gradients/test.swf ../site-$v/visual/g/; done
+      - name: Build d3d11 probe, check the DXBC parser on fxc output
+        shell: pwsh
+        run: |
+          cl /nologo /EHsc /Fe:d3d11_probe.exe exp/ci-25077/d3d11_probe.cpp d3d11.lib
+          python -I -c "import struct,sys,glob
+          for f in sorted(glob.glob('prev/cso/*.vert.*.cso')):
+              b=open(f,'rb').read(); n=struct.unpack_from('<I',b,28)[0]; sb=False
+              for i in range(n):
+                  o=struct.unpack_from('<I',b,32+4*i)[0]
+                  if b[o:o+4]==b'RDEF':
+                      d=o+8; c,off=struct.unpack_from('<II',b,d+8)
+                      sb=any(struct.unpack_from('<I',b,d+off+32*j+4)[0]==5 for j in range(c))
+              print(f, 'structured' if sb else 'no structured')" | Tee-Object out/dxbc_parse_check.txt
+      - name: DirectX Control Panel registry discovery
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Test-Path C:\Windows\System32\dxcpl.exe | Tee-Object out/dxcpl.txt
+          ./d3d11_probe.exe maxfl | Tee-Object -Append out/dxcpl.txt
+          python pw/reg_trace.py "$PWD\d3d11_probe.exe" maxfl | Select-String -Pattern "Direct3D|D3D|DXGI|Graphics" | Out-String | Tee-Object -Append out/dxcpl.txt
+      - name: Verify the reference device really is REF
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: pwsh
+        run: |
+          choco install windows-sdk-8.1 -y --no-progress | Select-Object -Last 3
+          $env:PROBE_DRIVER = "ref"; ./d3d11_probe.exe | Tee-Object out/ref_verify.txt
+          $env:PROBE_DRIVER = "warp"; ./d3d11_probe.exe | Tee-Object -Append out/ref_verify.txt
+      - name: Faked hardware runs
+        shell: bash
+        run: |
+          CHROME=$(ls -d "$LOCALAPPDATA"/ms-playwright/chromium-*/chrome-win*/chrome.exe | head -1)
+          echo "chrome: $CHROME"
+          cd pw
+          for mode in none fl A B C; do
+            python -u hook_run.py $mode "$CHROME" ../out/$mode.probe probe 25077-webgl-probe.html 2>&1 | tee ../out/$mode.probe.stdout.txt || true
+            for v in master fix cap49; do
+              python -u hook_run.py $mode "$CHROME" ../out/$mode.$v ruffle ../site-$v visual/g/test.swf 2>&1 | tee ../out/$mode.$v.stdout.txt || true
+            done
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: hook-out, path: out }

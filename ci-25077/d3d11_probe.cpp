@@ -36,6 +36,8 @@ static void printAdapter(ID3D11Device *dev) {
     }
     if (ad) ad->Release();
     dxgi->Release();
+    printf("  loaded: d3d11ref.dll=%d d3d10warp.dll=%d\n", GetModuleHandleA("d3d11ref.dll") != nullptr,
+           GetModuleHandleA("d3d10warp.dll") != nullptr);
 }
 
 static void dumpMessages(ID3D11Device *dev) {
@@ -168,6 +170,16 @@ static int drawTest(const char *vsPath, const char *psPath, bool structured) {
 int main(int argc, char **argv) {
     pickDriver();
     if (argc == 5 && std::string(argv[1]) == "draw") return drawTest(argv[2], argv[3], argv[4][0] == '1');
+    if (argc == 2 && std::string(argv[1]) == "maxfl") {
+        // Default adapter, all feature levels: what an app like ANGLE would get.
+        D3D_FEATURE_LEVEL all[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
+        ID3D11Device *dev = nullptr;
+        D3D_FEATURE_LEVEL got = (D3D_FEATURE_LEVEL)0;
+        HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, all, 4, D3D11_SDK_VERSION, &dev, &got, nullptr);
+        printf("== maxfl HARDWARE: hr=0x%08lx got=0x%x\n", hr, got);
+        if (dev) printAdapter(dev);
+        return 0;
+    }
     D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0};
     const char *names[] = {"10_0", "10_1", "11_0"};
     for (int l = 0; l < 3; ++l) {
