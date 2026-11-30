@@ -51,16 +51,23 @@ jobs:
           cd pw
           node angle_probe.mjs ../glsl ../out d3d11 -- --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
           node angle_probe.mjs ../glsl ../out d3d11warp -- --use-angle=d3d11-warp --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
-      - name: Locate fxc and try the raw translated HLSL
+      - name: Compile ANGLE's HLSL with fxc
         shell: pwsh
         run: |
           $fxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe" | Sort-Object FullName | Select-Object -Last 1
-          Write-Host "fxc: $($fxc.FullName)"
-          "$($fxc.FullName)" | Out-File out/fxc_path.txt
-          foreach ($f in Get-ChildItem out\*.vert.hlsl) {
-            foreach ($p in "vs_4_1", "vs_5_0") {
-              Write-Host "== $($f.Name) $p"
-              & $fxc.FullName /nologo /T $p /E main /Fo NUL $f.FullName 2>&1 | Select-Object -First 8
+          New-Item -ItemType Directory -Force out/filled | Out-Null
+          $log = "out/fxc_results.txt"
+          "fxc: $($fxc.FullName)" | Out-File $log
+          foreach ($f in Get-ChildItem out\d3d11.*.hlsl) {
+            $filled = "out/filled/$($f.Name)"
+            python -I exp/ci-25077/fill_angle_hlsl.py $f.FullName $filled
+            $profiles = if ($f.Name -like "*.vert.hlsl") { "vs_4_1", "vs_5_0" } else { "ps_4_1", "ps_5_0" }
+            foreach ($p in $profiles) {
+              $o = & $fxc.FullName /nologo /T $p /E main /Fo NUL $filled 2>&1 | Out-String
+              $code = $LASTEXITCODE
+              $line = "== $($f.Name) $p exit=$code`n$o"
+              Write-Host $line
+              $line | Out-File -Append $log
             }
           }
       - uses: actions/upload-artifact@v7
@@ -68,6 +75,7 @@ jobs:
         with: { name: angle-out, path: out }
 
   web:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[web]')
     strategy:
       fail-fast: false
       matrix:
