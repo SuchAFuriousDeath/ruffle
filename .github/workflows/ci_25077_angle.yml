@@ -1,0 +1,136 @@
+name: ci-25077 ANGLE D3D11 experiment
+
+on:
+  push:
+    branches: [ci-25077-angle-exp]
+  workflow_dispatch:
+
+env:
+  MASTER_REF: ebaaae867d3a9ab536ddd4c8ae7ae2aefc7ec6e2
+  FIX_REF: ci-25077-fix
+
+jobs:
+  glsl:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: exp }
+      - uses: actions/checkout@v7
+        with: { path: master, ref: "${{ env.MASTER_REF }}" }
+      - uses: actions/checkout@v7
+        with: { path: fix, ref: "${{ env.FIX_REF }}" }
+      - name: Install naga-cli 30.0.2 (Ruffle's naga version)
+        run: cargo install naga-cli --version 30.0.2 --locked
+      - name: Generate GLSL ES 3.00
+        run: |
+          git -C master log --oneline -1; git -C fix log --oneline -2
+          exp/ci-25077/gen_glsl.sh master glsl/master 512
+          exp/ci-25077/gen_glsl.sh fix glsl/fix 512
+          grep -n "uniform.*_group_1_binding_0" glsl/*/color.vert
+      - uses: actions/upload-artifact@v7
+        with: { name: glsl, path: glsl }
+
+  angle:
+    needs: glsl
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: exp }
+      - uses: actions/download-artifact@v8
+        with: { name: glsl, path: glsl }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Install Playwright
+        shell: bash
+        run: |
+          mkdir pw && cd pw && npm init -y >/dev/null && npm i playwright@1.65.1 && npx playwright install chromium
+      - name: Probe ANGLE translation
+        shell: bash
+        run: |
+          cp exp/ci-25077/*.mjs pw/
+          cd pw
+          node angle_probe.mjs ../glsl ../out d3d11 -- --use-angle=d3d11 --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
+          node angle_probe.mjs ../glsl ../out d3d11warp -- --use-angle=d3d11-warp --ignore-gpu-blocklist --enable-privileged-webgl-extensions || true
+      - name: Locate fxc and try the raw translated HLSL
+        shell: pwsh
+        run: |
+          $fxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe" | Sort-Object FullName | Select-Object -Last 1
+          Write-Host "fxc: $($fxc.FullName)"
+          "$($fxc.FullName)" | Out-File out/fxc_path.txt
+          foreach ($f in Get-ChildItem out\*.vert.hlsl) {
+            foreach ($p in "vs_4_1", "vs_5_0") {
+              Write-Host "== $($f.Name) $p"
+              & $fxc.FullName /nologo /T $p /E main /Fo NUL $f.FullName 2>&1 | Select-Object -First 8
+            }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: angle-out, path: out }
+
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [master, fix]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.variant == 'master' && env.MASTER_REF || env.FIX_REF }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: "web-25077", save-if: false }
+      - run: cargo install --locked wasm-bindgen-cli --version 0.2.127
+      - name: Build selfhosted
+        working-directory: web
+        shell: bash -l {0}
+        run: |
+          git log --oneline -1
+          npm ci
+          npm run build --workspace=ruffle-core
+          npm run build --workspace=ruffle-selfhosted
+      - uses: actions/upload-artifact@v7
+        with:
+          name: selfhosted-${{ matrix.variant }}
+          path: web/packages/selfhosted/dist
+
+  ruffle:
+    needs: web
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: exp }
+      - uses: actions/download-artifact@v8
+        with: { name: selfhosted-master, path: site-master/ruffle }
+      - uses: actions/download-artifact@v8
+        with: { name: selfhosted-fix, path: site-fix/ruffle }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Install Playwright
+        shell: bash
+        run: |
+          mkdir pw && cd pw && npm init -y >/dev/null && npm i playwright@1.65.1 && npx playwright install chromium
+      - name: Run Ruffle on ANGLE D3D11
+        shell: bash
+        run: |
+          for v in master fix; do
+            for t in simple_shapes/gradients simple_shapes/masks cache_as_bitmap; do
+              mkdir -p site-$v/visual/$t
+              cp exp/tests/tests/swfs/visual/$t/test.swf site-$v/visual/$t/
+              mkdir -p out/expected/$t; cp exp/tests/tests/swfs/visual/$t/*.png out/expected/$t/ || true
+            done
+          done
+          cp exp/ci-25077/*.mjs pw/
+          cd pw
+          for v in master fix; do
+            node ruffle_probe.mjs ../site-$v ../out $v visual/simple_shapes/gradients/test.swf visual/simple_shapes/masks/test.swf visual/cache_as_bitmap/test.swf -- --use-angle=d3d11 --ignore-gpu-blocklist || true
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: ruffle-out, path: out }
