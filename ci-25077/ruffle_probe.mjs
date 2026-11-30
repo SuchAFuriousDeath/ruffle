@@ -44,7 +44,8 @@ const summary = { label, chromeArgs, swfs: {} };
 for (const swf of swfs) {
   const page = await browser.newPage({ viewport: { width: 600, height: 450 } });
   const logs = [];
-  page.on("console", (m) => logs.push(`[${m.type()}] ${m.text()}`));
+  const t0 = Date.now();
+  page.on("console", (m) => logs.push(`+${Date.now() - t0}ms [${m.type()}] ${m.text()}`));
   page.on("pageerror", (e) => logs.push(`[pageerror] ${e}`));
   await page.goto(`http://127.0.0.1:8123/page.html?swf=${encodeURIComponent(swf)}`);
   await page.waitForTimeout(15000);
