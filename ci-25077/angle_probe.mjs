@@ -67,5 +67,18 @@ for (const variant of ["master", "fix"]) {
     console.log(variant, s, JSON.stringify(summary.results[`${variant}/${s}`]));
   }
 }
+// What wgpu-hal gles sees if the context is lost between compile and link.
+summary.contextLossDuringLink = await page.evaluate(([vs, fsrc]) => {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+  const v = mk(gl.VERTEX_SHADER, vs), f = mk(gl.FRAGMENT_SHADER, fsrc);
+  const compileOk = [gl.getShaderParameter(v, gl.COMPILE_STATUS), gl.getShaderParameter(f, gl.COMPILE_STATUS)];
+  const p = gl.createProgram();
+  gl.attachShader(p, v); gl.attachShader(p, f);
+  gl.getExtension("WEBGL_lose_context").loseContext();
+  gl.linkProgram(p);
+  return { compileOk, linkStatus: gl.getProgramParameter(p, gl.LINK_STATUS), infoLog: gl.getProgramInfoLog(p), isContextLost: gl.isContextLost() };
+}, [fs.readFileSync(path.join(root, "master", "color.vert"), "utf8"), fs.readFileSync(path.join(root, "master", "color.frag"), "utf8")]);
+console.log("contextLossDuringLink", JSON.stringify(summary.contextLossDuringLink));
 fs.writeFileSync(path.join(outDir, `${flagName}.summary.json`), JSON.stringify(summary, null, 2));
 await browser.close();

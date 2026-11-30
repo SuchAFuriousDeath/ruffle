@@ -63,7 +63,7 @@ jobs:
           foreach ($f in Get-ChildItem out\d3d11.*.hlsl) {
             $filled = "out/filled/$($f.Name)"
             python -I exp/ci-25077/fill_angle_hlsl.py $f.FullName $filled
-            $profiles = if ($f.Name -like "*.vert.hlsl") { "vs_4_1", "vs_5_0" } else { "ps_4_1", "ps_5_0" }
+            $profiles = if ($f.Name -like "*.vert.hlsl") { "vs_4_0", "vs_4_1", "vs_5_0" } else { "ps_4_0", "ps_4_1", "ps_5_0" }
             foreach ($p in $profiles) {
               $cso = "out/cso/$($f.BaseName).$p.cso"
               $o = & $fxc.FullName /nologo /T $p /E main /Fo $cso $filled 2>&1 | Out-String
@@ -79,9 +79,19 @@ jobs:
         run: |
           cl /nologo /EHsc /Fe:d3d11_probe.exe exp/ci-25077/d3d11_probe.cpp d3d11.lib
           $files = (Get-ChildItem out\cso\*.cso | Sort-Object Name).FullName
-          ./d3d11_probe.exe @files 2>&1 | Tee-Object out/d3d11_probe.txt
-          ./d3d11_probe.exe draw out/cso/d3d11.master.color.vert.vs_4_1.cso out/cso/d3d11.master.color.frag.ps_4_1.cso 1 2>&1 | Tee-Object out/d3d11_draw.txt
-          ./d3d11_probe.exe draw out/cso/d3d11.fix.color.vert.vs_4_1.cso out/cso/d3d11.fix.color.frag.ps_4_1.cso 0 2>&1 | Tee-Object -Append out/d3d11_draw.txt
+          Get-ChildItem C:\Windows\System32\d3d1*.dll, C:\Windows\System32\D3D11*.dll | Select-Object Name, Length | Format-Table | Out-String | Tee-Object out/d3d_dlls.txt
+          foreach ($drv in "warp", "ref") {
+            $env:PROBE_DRIVER = $drv
+            $o = "out/d3d11_probe.$drv.txt"
+            ./d3d11_probe.exe @files 2>&1 | Out-File $o
+            foreach ($v in "master", "fix") {
+              $sb = if ($v -eq "master") { "1" } else { "0" }
+              foreach ($p in "4_0", "4_1") {
+                ./d3d11_probe.exe draw out/cso/d3d11.$v.color.vert.vs_$p.cso out/cso/d3d11.$v.color.frag.ps_$p.cso $sb 2>&1 | Out-File -Append "out/d3d11_draw.$drv.txt"
+              }
+            }
+            Get-Content $o, "out/d3d11_draw.$drv.txt" | Select-String "==|Compute|hr=0x8|debug|pixels" | Out-String | Write-Host
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: angle-out, path: out }

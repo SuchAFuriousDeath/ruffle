@@ -9,6 +9,18 @@
 #include <string>
 #include <vector>
 #pragma comment(lib, "d3d11.lib")
+#include <cstdlib>
+
+static D3D_DRIVER_TYPE g_driver = D3D_DRIVER_TYPE_WARP;
+static const char *g_driverName = "WARP";
+
+static void pickDriver() {
+    const char *d = getenv("PROBE_DRIVER");
+    if (d && std::string(d) == "ref") {
+        g_driver = D3D_DRIVER_TYPE_REFERENCE;
+        g_driverName = "REFERENCE";
+    }
+}
 
 static void dumpMessages(ID3D11Device *dev) {
     ID3D11InfoQueue *q = nullptr;
@@ -34,16 +46,16 @@ static std::vector<char> readFile(const char *p) {
 // either a structured-buffer SRV at VS t0 (master) or a constant buffer at
 // VS b3 (fix), and reports debug-layer messages and the device state.
 static int drawTest(const char *vsPath, const char *psPath, bool structured) {
-    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0};
-    const char *names[] = {"10_1", "11_0"};
+    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0};
+    const char *names[] = {"10_0", "10_1", "11_0"};
     auto vsCode = readFile(vsPath), psCode = readFile(psPath);
-    for (int l = 0; l < 2; ++l) {
+    for (int l = 0; l < 3; ++l) {
         ID3D11Device *dev = nullptr;
         ID3D11DeviceContext *ctx = nullptr;
         D3D_FEATURE_LEVEL got;
-        HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_DEBUG,
+        HRESULT hr = D3D11CreateDevice(nullptr, g_driver, nullptr, D3D11_CREATE_DEVICE_DEBUG,
                                        &levels[l], 1, D3D11_SDK_VERSION, &dev, &got, &ctx);
-        printf("== draw %s / %s structured=%d on WARP FL %s: hr=0x%08lx got=0x%x\n", vsPath, psPath, structured, names[l], hr, got);
+        printf("== draw %s / %s structured=%d on %s FL %s: hr=0x%08lx got=0x%x\n", vsPath, psPath, structured, g_driverName, names[l], hr, got);
         if (FAILED(hr)) continue;
         ID3D11VertexShader *vs = nullptr;
         ID3D11PixelShader *ps = nullptr;
@@ -137,22 +149,23 @@ static int drawTest(const char *vsPath, const char *psPath, bool structured) {
 }
 
 int main(int argc, char **argv) {
+    pickDriver();
     if (argc == 5 && std::string(argv[1]) == "draw") return drawTest(argv[2], argv[3], argv[4][0] == '1');
-    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0};
-    const char *names[] = {"10_1", "11_0"};
-    for (int l = 0; l < 2; ++l) {
+    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0};
+    const char *names[] = {"10_0", "10_1", "11_0"};
+    for (int l = 0; l < 3; ++l) {
         ID3D11Device *dev = nullptr;
         ID3D11DeviceContext *ctx = nullptr;
         D3D_FEATURE_LEVEL got;
         bool debug = true;
-        HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_DEBUG,
+        HRESULT hr = D3D11CreateDevice(nullptr, g_driver, nullptr, D3D11_CREATE_DEVICE_DEBUG,
                                        &levels[l], 1, D3D11_SDK_VERSION, &dev, &got, &ctx);
         if (FAILED(hr)) {
             debug = false;
-            hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, &levels[l], 1,
+            hr = D3D11CreateDevice(nullptr, g_driver, nullptr, 0, &levels[l], 1,
                                    D3D11_SDK_VERSION, &dev, &got, &ctx);
         }
-        printf("== WARP requested FL %s: hr=0x%08lx got=0x%x debug_layer=%d\n", names[l], hr, got, debug);
+        printf("== %s requested FL %s: hr=0x%08lx got=0x%x debug_layer=%d\n", g_driverName, names[l], hr, got, debug);
         if (FAILED(hr)) continue;
         D3D11_FEATURE_DATA_D3D10_X_HARDWARE_OPTIONS opt = {};
         dev->CheckFeatureSupport(D3D11_FEATURE_D3D10_X_HARDWARE_OPTIONS, &opt, sizeof(opt));
