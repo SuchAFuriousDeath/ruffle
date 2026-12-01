@@ -4,89 +4,31 @@ use crate::avm2::op::Op;
 use crate::avm2::optimizer::blocks::assemble_blocks;
 use crate::avm2::verify::Exception;
 
-use smallvec::SmallVec;
 use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-#[derive(Clone, Debug, PartialEq)]
-struct LocalStoresInfo {
-    /// The indices of the last op(s) to store to this local register. These
-    /// should all be unique.
-    contributing_stores: SmallVec<[usize; 2]>,
-}
+/// Which local registers may still be read before they are next written.
+#[derive(Clone, PartialEq)]
+struct LiveLocals(Vec<bool>);
 
-impl LocalStoresInfo {
-    pub fn new() -> Self {
-        Self {
-            contributing_stores: SmallVec::new(),
-        }
-    }
-
-    pub fn set_store(&mut self, store_index: usize) {
-        self.contributing_stores.clear();
-        self.contributing_stores.push(store_index);
-    }
-
-    pub fn merge_with(&mut self, other: &LocalStoresInfo) -> bool {
-        let mut changed = false;
-
-        for other_store_index in &other.contributing_stores {
-            // If this store index already existed in this stores info,
-            // we don't need to add it again.
-            if !self.contributing_stores.contains(other_store_index) {
-                self.contributing_stores.push(*other_store_index);
-                changed = true;
-            }
-        }
-
-        changed
-    }
-
-    pub fn iter_stores(&self) -> impl Iterator<Item = usize> {
-        self.contributing_stores.iter().copied()
-    }
-}
-
-#[derive(Clone, Debug)]
-struct Locals(Vec<LocalStoresInfo>);
-
-impl Locals {
+impl LiveLocals {
     fn new(size: usize) -> Self {
-        Self(vec![LocalStoresInfo::new(); size])
+        Self(vec![false; size])
     }
 
-    fn merge_with(&mut self, other: &Locals) -> bool {
-        let mut changed = false;
-
-        assert_eq!(self.len(), other.len());
-
-        for i in 0..self.len() {
-            let our_local = self.get_mut(i);
-            let other_local = other.get(i);
-
-            let this_local_changed = our_local.merge_with(other_local);
-
-            if this_local_changed {
-                changed = true;
-            }
+    fn union_with(&mut self, other: &LiveLocals) {
+        for (ours, theirs) in self.0.iter_mut().zip(&other.0) {
+            *ours |= *theirs;
         }
-
-        changed
-    }
-
-    fn get(&self, index: usize) -> &LocalStoresInfo {
-        &self.0[index]
-    }
-
-    fn get_mut(&mut self, index: usize) -> &mut LocalStoresInfo {
-        &mut self.0[index]
-    }
-
-    fn len(&self) -> usize {
-        self.0.len()
     }
 }
 
+/// Removes stores to local registers that are never read afterwards.
+///
+/// A store is dead if no path from it reaches a read of the same local
+/// register without first passing through another store to it. This is
+/// computed with a backward liveness analysis over the blocks, whose state
+/// is one flag per local register instead of a set of stores.
 pub fn eliminate_dead_stores<'gc>(
     activation: &mut Activation<'_, 'gc>,
     method: Method<'gc>,
@@ -109,255 +51,236 @@ pub fn eliminate_dead_stores<'gc>(
     // optimizer simplifies branches when possible, which can modify the list
     // of blocks.
     let (block_list, op_index_to_block_index_table) = assemble_blocks(code_slice, jump_targets);
+    let block_of = |target: usize| {
+        *op_index_to_block_index_table
+            .get(&target)
+            .expect("unexpected jump target")
+    };
 
     let method_body = method
         .body()
         .expect("Cannot verify non-native method without body!");
 
-    let entry_state = Locals::new(method_body.num_locals as usize);
+    let num_locals = method_body.num_locals as usize;
 
-    // A map associating the op index of a store to whether that store is known
-    // to be live.
-    let mut stores_map = HashMap::new();
+    // Only the ops up to the first unconditional control flow op of a block
+    // are executed.
+    let block_ops: Vec<_> = block_list
+        .iter()
+        .map(|block| {
+            let end = block
+                .ops
+                .iter()
+                .position(|op| ends_block(&op.get()))
+                .map_or(block.ops.len(), |i| i + 1);
 
-    // A list of current abstract states, indexed by block index
-    let mut abstract_states: Vec<Option<Locals>> = vec![None; block_list.len()];
+            &block.ops[..end]
+        })
+        .collect();
 
-    abstract_states[0] = Some(entry_state);
+    // The type-aware optimizer may perform optimizations in such a way that
+    // some blocks become unreachable. Only reachable blocks are analyzed.
+    let mut reachable = vec![false; block_list.len()];
+    let mut predecessors = vec![Vec::new(); block_list.len()];
+    reachable[0] = true;
 
     // Block #0 is the entry block
     let mut worklist = vec![0];
+
     while let Some(block_idx) = worklist.pop() {
         let block = &block_list[block_idx];
 
-        let block_entry_state = abstract_states[block_idx]
-            .clone()
-            .expect("Entry state not found");
+        for_each_successor(block.start_index, block_ops[block_idx], |target| {
+            let target_idx = block_of(target);
+            predecessors[target_idx].push(block_idx);
 
-        run_dse(
-            block.start_index,
-            block.ops,
-            block_entry_state,
-            &mut stores_map,
-            &mut abstract_states,
-            &op_index_to_block_index_table,
-            &mut worklist,
-            false,
-        );
+            if !reachable[target_idx] {
+                reachable[target_idx] = true;
+                worklist.push(target_idx);
+            }
+        });
     }
 
-    // Now run through the ops, filling out `stores_map`, a HashMap that
-    // includes every store and whether that store is live or dead.
-    for (i, block) in block_list.iter().enumerate() {
-        let block_entry_state = abstract_states[i].clone();
+    let mut live_in = vec![LiveLocals::new(num_locals); block_list.len()];
 
-        // The type-aware optimizer may perform optimizations in such a way that
-        // some blocks become unreachable. Therefore, there may be blocks that
-        // were never visited (`block_entry_state` is None). Ignore such blocks.
-        if let Some(block_entry_state) = block_entry_state {
-            run_dse(
+    // Each block's liveness depends on its successors, so start from the last
+    // block.
+    let mut worklist: Vec<usize> = (0..block_list.len()).filter(|i| reachable[*i]).collect();
+    let mut in_worklist = reachable.clone();
+
+    while let Some(block_idx) = worklist.pop() {
+        in_worklist[block_idx] = false;
+
+        let block = &block_list[block_idx];
+        let new_live_in = compute_live_in(
+            block.start_index,
+            block_ops[block_idx],
+            &live_in,
+            &block_of,
+            num_locals,
+            |_, _| {},
+        );
+
+        if new_live_in != live_in[block_idx] {
+            live_in[block_idx] = new_live_in;
+
+            for &pred_idx in &predecessors[block_idx] {
+                if !in_worklist[pred_idx] {
+                    in_worklist[pred_idx] = true;
+                    worklist.push(pred_idx);
+                }
+            }
+        }
+    }
+
+    // Now that the analysis is done, find the stores that are dead.
+    let mut dead_stores = Vec::new();
+
+    for (block_idx, block) in block_list.iter().enumerate() {
+        if reachable[block_idx] {
+            compute_live_in(
                 block.start_index,
-                block.ops,
-                block_entry_state,
-                &mut stores_map,
-                &mut abstract_states,
-                &op_index_to_block_index_table,
-                &mut worklist,
-                true,
+                block_ops[block_idx],
+                &live_in,
+                &block_of,
+                num_locals,
+                |store_index, is_live| {
+                    if !is_live {
+                        dead_stores.push(store_index);
+                    }
+                },
             );
         }
     }
 
-    // Finally, use `stores_map` to eliminate stores that are dead.
-    for (store_index, is_live) in stores_map {
-        if !is_live {
-            let op = &code_slice[store_index];
+    // Finally, eliminate the stores that are dead.
+    for store_index in dead_stores {
+        let op = &code_slice[store_index];
 
-            match op.get() {
-                Op::SetLocal { .. } => {
-                    op.set(Op::Pop);
-                }
-                Op::StoreLocal { .. } | Op::Kill { .. } => {
-                    op.set(Op::Nop);
-                }
-                _ => {
-                    unreachable!(
-                        "Dead store analysis only considers SetLocal, StoreLocal, and Kill"
-                    );
-                }
+        match op.get() {
+            Op::SetLocal { .. } => {
+                op.set(Op::Pop);
+            }
+            Op::StoreLocal { .. } | Op::Kill { .. } => {
+                op.set(Op::Nop);
+            }
+            _ => {
+                unreachable!("Dead store analysis only considers SetLocal, StoreLocal, and Kill");
             }
         }
     }
 }
 
-fn process_jump(
-    target: usize,
-    abstract_states: &mut [Option<Locals>],
-    current_state: &Locals,
-    op_index_to_block_index_table: &HashMap<usize, usize>,
-    worklist: &mut Vec<usize>,
-    do_optimize: bool,
-) {
-    if do_optimize {
-        return;
-    }
-
-    let target_block_id = *op_index_to_block_index_table
-        .get(&target)
-        .expect("unexpected jump target");
-    if let Some(target_state) = &mut abstract_states[target_block_id] {
-        let state_changed = target_state.merge_with(current_state);
-        if !state_changed {
-            return;
-        }
-    } else {
-        abstract_states[target_block_id] = Some(current_state.clone());
-    };
-
-    if !worklist.contains(&target_block_id) {
-        worklist.push(target_block_id);
-    }
+fn ends_block(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::ReturnVoid { .. }
+            | Op::ReturnValue { .. }
+            | Op::Throw
+            | Op::Jump { .. }
+            | Op::PopJump { .. }
+            | Op::LookupSwitch(_)
+    )
 }
 
-#[expect(clippy::too_many_arguments)]
-fn run_dse(
+/// Calls `f` with the op index of every jump target of the given ops,
+/// including the next block if control can fall through to it.
+fn for_each_successor(start_index: usize, ops: &[Cell<Op>], mut f: impl FnMut(usize)) {
+    for op in ops {
+        match op.get() {
+            Op::ReturnVoid { .. } | Op::ReturnValue { .. } | Op::Throw => {
+                return;
+            }
+            Op::Jump { offset } | Op::PopJump { offset } => {
+                f(offset);
+
+                return;
+            }
+            Op::IfTrue { offset } | Op::IfFalse { offset } => {
+                f(offset);
+            }
+            Op::LookupSwitch(lookup_switch) => {
+                for target in lookup_switch.case_offsets.iter() {
+                    f(target.get());
+                }
+
+                f(lookup_switch.default_offset.get());
+
+                return;
+            }
+            _ => {}
+        }
+    }
+
+    f(start_index + ops.len());
+}
+
+/// Walks the given ops backwards, starting from the liveness at their end,
+/// and returns which locals are live at their start. `on_store` is called
+/// with the op index of every eliminable store and whether its local is
+/// live right after it.
+fn compute_live_in(
     start_index: usize,
     ops: &[Cell<Op>],
-    initial_state: Locals,
-    stores_map: &mut HashMap<usize, bool>,
-    abstract_states: &mut [Option<Locals>],
-    op_index_to_block_index_table: &HashMap<usize, usize>,
-    worklist: &mut Vec<usize>,
-    do_optimize: bool,
-) {
-    let mut locals = initial_state;
-
-    let load_local = |local: &mut LocalStoresInfo, stores_map: &mut HashMap<usize, bool>| {
-        // Mark the previous stores to the register as live
-        if do_optimize {
-            for store_index in local.iter_stores() {
-                stores_map.insert(store_index, true);
-            }
-        }
+    live_in: &[LiveLocals],
+    block_of: &impl Fn(usize) -> usize,
+    num_locals: usize,
+    mut on_store: impl FnMut(usize, bool),
+) -> LiveLocals {
+    let ends_with_control_flow = ops.last().is_some_and(|op| ends_block(&op.get()));
+    let mut live = if ends_with_control_flow {
+        LiveLocals::new(num_locals)
+    } else {
+        live_in[block_of(start_index + ops.len())].clone()
     };
 
-    let store_local = |local: &mut LocalStoresInfo, i: usize| {
-        // Mark this location as the location that the local was last stored to at
-        local.set_store(start_index + i);
-    };
-
-    for (i, op) in ops.iter().enumerate() {
+    for (i, op) in ops.iter().enumerate().rev() {
         match op.get() {
             Op::GetLocal { index } => {
-                let local = locals.get_mut(index as usize);
-
-                load_local(local, stores_map);
+                live.0[index as usize] = true;
             }
             Op::SetLocal { index } | Op::StoreLocal { index } | Op::Kill { index } => {
-                let local = locals.get_mut(index as usize);
-                store_local(local, i);
-
-                if do_optimize {
-                    // If there was no store marked at this position, insert
-                    // one. We can't do the insertion unconditionally, as that
-                    // may cause us to overwrite an existing store that is known
-                    // to be live.
-                    if stores_map.get(&(start_index + i)).is_none() {
-                        stores_map.insert(start_index + i, false);
-                    }
-                }
+                on_store(start_index + i, live.0[index as usize]);
+                live.0[index as usize] = false;
             }
             Op::DecLocal { index }
             | Op::DecLocalI { index }
             | Op::IncLocal { index }
             | Op::IncLocalI { index } => {
-                // The referenced local register is both loaded from and stored
-                // into.
-                let local = locals.get_mut(index as usize);
-                load_local(local, stores_map);
-                store_local(local, i);
-
-                if do_optimize {
-                    // This store isn't actually known to be live yet, but these
-                    // ops have side effects, so we can never eliminate them.
-                    stores_map.insert(start_index + i, true);
-                }
+                // The referenced local register is read, so it is live before
+                // this op. These ops have side effects, so we can never
+                // eliminate them.
+                live.0[index as usize] = true;
             }
             Op::HasNext2 {
                 object_register,
                 index_register,
             } => {
-                // Both registers are both loaded from and stored into.
-                let object_local = locals.get_mut(object_register as usize);
-                load_local(object_local, stores_map);
-                store_local(object_local, i);
-
-                let index_local = locals.get_mut(index_register as usize);
-                load_local(index_local, stores_map);
-                store_local(index_local, i);
-
-                if do_optimize {
-                    // This store isn't actually known to be live yet, but the
-                    // hasnext2 op has side effects, so we can never eliminate it.
-                    stores_map.insert(start_index + i, true);
-                }
+                // Both registers are read, so they are live before this op.
+                // The hasnext2 op has side effects, so we can never eliminate
+                // it.
+                live.0[object_register as usize] = true;
+                live.0[index_register as usize] = true;
             }
 
             // Control flow ops
-            Op::ReturnVoid { .. } | Op::ReturnValue { .. } | Op::Throw => {
-                return;
-            }
-            Op::Jump { offset } | Op::PopJump { offset } => {
-                process_jump(
-                    offset,
-                    abstract_states,
-                    &locals,
-                    op_index_to_block_index_table,
-                    worklist,
-                    do_optimize,
-                );
-                return;
-            }
-            Op::IfTrue { offset } | Op::IfFalse { offset } => {
-                process_jump(
-                    offset,
-                    abstract_states,
-                    &locals,
-                    op_index_to_block_index_table,
-                    worklist,
-                    do_optimize,
-                );
+            Op::Jump { offset }
+            | Op::PopJump { offset }
+            | Op::IfTrue { offset }
+            | Op::IfFalse { offset } => {
+                live.union_with(&live_in[block_of(offset)]);
             }
             Op::LookupSwitch(lookup_switch) => {
-                for target in lookup_switch
-                    .case_offsets
-                    .iter()
-                    .chain(std::slice::from_ref(&lookup_switch.default_offset))
-                {
-                    process_jump(
-                        target.get(),
-                        abstract_states,
-                        &locals,
-                        op_index_to_block_index_table,
-                        worklist,
-                        do_optimize,
-                    );
+                for target in lookup_switch.case_offsets.iter() {
+                    live.union_with(&live_in[block_of(target.get())]);
                 }
-                return;
+
+                live.union_with(&live_in[block_of(lookup_switch.default_offset.get())]);
             }
 
             _ => {}
         }
     }
 
-    // if we didn't return earlier, we must jump to the next block.
-    let target = start_index + ops.len();
-    process_jump(
-        target,
-        abstract_states,
-        &locals,
-        op_index_to_block_index_table,
-        worklist,
-        do_optimize,
-    );
+    live
 }
