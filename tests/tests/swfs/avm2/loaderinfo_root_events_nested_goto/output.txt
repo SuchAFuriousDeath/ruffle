@@ -1,0 +1,17 @@
+frame1 start
+child frame2 script
+exitFrame
+after orphan goto
+child frame2 script
+exitFrame
+after stage goto
+frame1 end
+exitFrame
+loaderInfo init
+loaderInfo progress, fully loaded: true
+loaderInfo complete
+enterFrame
+exitFrame
+enterFrame
+exitFrame
+Done
