@@ -97,7 +97,9 @@ class Test {
     } catch (e) {
       trace("caught: " + e);
     }
-    
+
+    Bits.run();
+
     fscommand("quit");
   }
 
