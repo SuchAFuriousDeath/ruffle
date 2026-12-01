@@ -1,6 +1,12 @@
 num_ticks = 1
 
-[approximations]
-epsilon = 1e-14 # roughly 50 ulps
-# We only want to apply approximations to non-integers.
-number_patterns = ["(\\d+\\.\\d+)"]
+# Flash Player 32 on Windows (x64 and arm64) gives NaN for Math.pow(true),
+# i.e. pow(1, NaN); Linux and macOS give 1.
+[subtests.flash_linux_macos]
+filter = 'any(os = "linux", os = "macos")'
+output_path = "output.txt"
+
+[subtests.flash_windows]
+filter = 'os = "windows"'
+output_path = "output.windows.txt"
+known_failure.ruffle_check = false
