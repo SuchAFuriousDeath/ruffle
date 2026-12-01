@@ -1,24 +1,38 @@
 num_ticks = 1
 
+[[compilers]]
+type = "Asc"
+target = "test.swf"
+class = "Test"
+scripts = ["Test.as"]
+swf_version = 15
+
 # Ruffle's Math.pow differs from Flash Player in the last digits.
 [approximations]
 bare_numbers = true
 max_relative = 0.000000000000005
 
-# Flash Player 32 gives slightly different results per platform for some
-# Math functions.
+# Flash Player 32 gives different results per platform for most Math
+# functions.
 [subtests.flash_linux]
 filter = 'os = "linux"'
 output_path = "output.txt"
 
-[subtests.flash_macos]
-filter = 'os = "macos"'
+[subtests.flash_macos_x86_64]
+filter = 'all(os = "macos", arch = "x86_64")'
 output_path = "output.macos.txt"
+
+[subtests.flash_macos_aarch64]
+filter = 'all(os = "macos", arch = "aarch64")'
+output_path = "output.macos.txt"
+known_failure.ruffle_check = false
 
 [subtests.flash_windows]
 filter = 'all(os = "windows", arch = "x86_64")'
 output_path = "output.windows.txt"
+known_failure.ruffle_check = false
 
 [subtests.flash_windows_aarch64]
 filter = 'all(os = "windows", arch = "aarch64")'
 output_path = "output.windows_aarch64.txt"
+known_failure.ruffle_check = false
