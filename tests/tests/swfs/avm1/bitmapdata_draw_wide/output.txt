@@ -1,0 +1,11 @@
+width: 1000000, height: 16
+drawn
+getPixel32(0, 0): -10000
+getPixel32(50, 8): -10000
+getPixel32(99, 15): -10000
+getPixel32(100, 0): 0
+getPixel32(500000, 8): 0
+getPixel32(999899, 0): 0
+getPixel32(999900, 0): -10000
+getPixel32(999999, 15): -10000
+done
