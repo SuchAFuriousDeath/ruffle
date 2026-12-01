@@ -14,8 +14,13 @@ permissions:
 
 env:
   FP_BASE: https://fpdownload.macromedia.com/pub/flashplayer/updaters/32
-  TESTS: ${{ vars.FLASH_TESTS || 'avm2/zz_math_grid avm1/zz_math_grid' }}
-  MAX_SECONDS: "90"
+  TESTS: >-
+    avm2/math_bits_arithmetic avm2/math_bits_modulo avm2/math_bits_rounding
+    avm2/math_bits_trig avm2/math_bits_inverse_trig avm2/math_bits_atan2
+    avm2/math_bits_exp_log avm2/math_bits_pow avm2/number_format_methods_grid
+    avm2/parse_float_bits avm1/math_bits_arithmetic avm1/math_bits_functions
+    avm1/math_bits_atan2_pow avm2/zz_math_grid
+  MAX_SECONDS: "40"
 
 jobs:
   flash:
@@ -35,12 +40,20 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: tests/tests/swfs
+      - uses: actions/checkout@v4
+        with:
+          ref: math-platform-subtests
+          path: sub
+          sparse-checkout: tests/tests/swfs
+      - name: Merge test directories
+        shell: bash
+        run: cp -r sub/tests/tests/swfs/. tests/tests/swfs/
 
       - name: Install player (Linux)
         if: matrix.kind == 'linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq xvfb libgtk2.0-0t64 libnss3 libgl1 libxcursor1
+          sudo apt-get install -yq xvfb libgtk2.0-0t64 libnss3 libgl1 libxcursor1 libgl1-mesa-dri libglu1-mesa
           mkdir -p "$RUNNER_TEMP/fp" && cd "$RUNNER_TEMP/fp"
           curl -fsSLO "$FP_BASE/flash_player_sa_linux_debug.x86_64.tar.gz"
           echo "3d5e049ca8c01e2e64c31705f18959df  flash_player_sa_linux_debug.x86_64.tar.gz" | md5sum -c
@@ -59,7 +72,7 @@ jobs:
             printf 'TraceOutputFileEnable=1\nSuppressDebuggerExceptionDialogs=1\n' > "$H/mm.cfg"
             LOG="$H/.macromedia/Flash_Player/Logs/flashlog.txt"
             start=$(date +%s)
-            HOME=$H LC_ALL=C VDPAU_DRIVER=none DISPLAY=:91 "$FP_EXE" "$PWD/tests/tests/swfs/$t/test.swf" & P=$!
+            HOME=$H LC_ALL=C VDPAU_DRIVER=none LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:91 "$FP_EXE" "$PWD/tests/tests/swfs/$t/test.swf" > "out/$n.stderr" 2>&1 & P=$!
             i=0
             while [ $i -lt $(( MAX_SECONDS * 4 )) ]; do
               sleep 0.25; i=$((i+1))
@@ -153,66 +166,3 @@ jobs:
           path: out/
           if-no-files-found: warn
 
-  rust:
-    name: rust ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: linux-x64, os: ubuntu-24.04 }
-          - { name: linux-arm64, os: ubuntu-24.04-arm }
-          - { name: windows-x64, os: windows-2025, extra: i686-pc-windows-msvc }
-          - { name: windows-arm64, os: windows-11-arm }
-          - { name: macos-x64, os: macos-15-intel }
-          - { name: macos-arm64, os: macos-15 }
-          - { name: macos26-arm64, os: macos-26 }
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: mathgrid
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.extra }}
-      - name: Run
-        shell: bash
-        working-directory: mathgrid/rust
-        run: |
-          mkdir -p ../../out
-          cargo run -q --release -- ../inputs.txt > ../../out/rust-native.txt
-          if [ -n "${{ matrix.extra }}" ]; then
-            cargo run -q --release --target ${{ matrix.extra }} -- ../inputs.txt > ../../out/rust-${{ matrix.extra }}.txt
-          fi
-          rustc -vV > ../../out/rustc.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rust-${{ matrix.name }}
-          path: out/
-
-  ruffle:
-    name: ruffle ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, macos-26]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: mathgrid
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt install -y $(cat .github/linux-dependencies.txt)
-      - name: Run
-        shell: bash
-        run: cargo test -p tests --release -- zz_math_grid || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ruffle-${{ matrix.os }}
-          path: tests/tests/swfs/*/zz_math_grid/output.ruffle.txt
