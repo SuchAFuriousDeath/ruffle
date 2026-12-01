@@ -1,0 +1,175 @@
+name: Flash math existing tests (experiment)
+
+# Runs test SWFs in the Flash Player 32 projector content debugger on several
+# runner OSes. The player is downloaded from Adobe inside the job and is never
+# uploaded as an artifact. A run ends when the log has not grown for IDLE
+# seconds (or after MAX_SECONDS).
+
+on:
+  push:
+    branches: [ci-math-existing-flash]
+
+permissions:
+  contents: read
+
+env:
+  FP_BASE: https://fpdownload.macromedia.com/pub/flashplayer/updaters/32
+  TESTS: >-
+    avm1/math_swf6 avm1/math_swf7 avm1/math_swf8 avm1/math_min_max
+    avm1/parse_float avm1/divide_swf4 avm1/matrix avm1/point
+    avm2/math avm2/modulo avm2/divide avm2/multiply
+    avm2/number_toexponential avm2/number_toexponential2 avm2/number_tofixed
+    avm2/number_toprecision avm2/number_tostring avm2/number_to_string
+    avm2/parse_float avm2/parse_float_swf10 avm2/int_toexponential
+    avm2/int_tofixed avm2/int_toprecision avm2/uint_toexponential
+    avm2/uint_tofixed avm2/uint_toprecision avm2/point avm2/vector3d
+    avm2/matrix avm2/convert_number avm2/displayobject_rotation avm2/matrix3d
+    avm2/matrix3d_compose avm2/matrix3d_invert avm2/utils3d
+    avm2/perspective_projection
+  MAX_SECONDS: "40"
+  IDLE: "4"
+
+jobs:
+  flash:
+    name: flash ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-24.04, kind: linux }
+          - { name: windows-x64, os: windows-2025, kind: windows }
+          - { name: windows-arm64, os: windows-11-arm, kind: windows }
+          - { name: macos-x64, os: macos-15-intel, kind: macos }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/tests/swfs
+
+      - name: Install player (Linux)
+        if: matrix.kind == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb libgtk2.0-0t64 libnss3 libgl1 libxcursor1 libgl1-mesa-dri libglu1-mesa
+          mkdir -p "$RUNNER_TEMP/fp" && cd "$RUNNER_TEMP/fp"
+          curl -fsSLO "$FP_BASE/flash_player_sa_linux_debug.x86_64.tar.gz"
+          echo "3d5e049ca8c01e2e64c31705f18959df  flash_player_sa_linux_debug.x86_64.tar.gz" | md5sum -c
+          tar xzf flash_player_sa_linux_debug.x86_64.tar.gz
+          echo "FP_EXE=$RUNNER_TEMP/fp/flashplayerdebugger" >> "$GITHUB_ENV"
+
+      - name: Run tests (Linux)
+        if: matrix.kind == 'linux'
+        run: |
+          mkdir -p out
+          Xvfb :91 -screen 0 1024x768x24 -nolisten tcp & XP=$!
+          for t in $TESTS; do
+            n=$(echo "$t" | tr / _)
+            H=$(mktemp -d)
+            mkdir -p "$H/.macromedia/Flash_Player/Logs"
+            printf 'TraceOutputFileEnable=1\nSuppressDebuggerExceptionDialogs=1\n' > "$H/mm.cfg"
+            LOG="$H/.macromedia/Flash_Player/Logs/flashlog.txt"
+            HOME=$H LC_ALL=C VDPAU_DRIVER=none LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:91 "$FP_EXE" "$PWD/tests/tests/swfs/$t/test.swf" > "out/$n.stderr" 2>&1 & P=$!
+            i=0; last=-1; still=0
+            while [ $i -lt $(( MAX_SECONDS * 4 )) ]; do
+              sleep 0.25; i=$((i+1))
+              s=$(stat -c %s "$LOG" 2>/dev/null || echo -1)
+              if [ "$s" -ge 0 ] && [ "$s" = "$last" ]; then still=$((still+1)); else still=0; fi
+              last=$s
+              [ $still -ge $(( IDLE * 4 )) ] && break
+            done
+            kill $P || true; wait $P || true
+            echo "$t $((i/4))s" >> out/timings.txt
+            cp "$LOG" "out/$n.txt" || echo "NO LOG for $t"
+          done
+          kill $XP || true
+
+      - name: Install player (Windows)
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\fp"; New-Item -ItemType Directory -Force $dir | Out-Null
+          $exe = "$dir\flashplayer_32_sa_debug.exe"
+          Invoke-WebRequest "$env:FP_BASE/flashplayer_32_sa_debug.exe" -OutFile $exe
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash
+          if ($h -ne "9D51DF0C26E9EC4717A3DA2E184CDE831CA139D49E4A7C2F9E26028F8C4DFA52") { throw "hash $h" }
+          "FP_EXE=$exe" >> $env:GITHUB_ENV
+
+      - name: Run tests (Windows)
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          "TraceOutputFileEnable=1`r`nSuppressDebuggerExceptionDialogs=1`r`n" |
+            Set-Content -NoNewline "$env:USERPROFILE\mm.cfg"
+          $log = "$env:APPDATA\Macromedia\Flash Player\Logs\flashlog.txt"
+          foreach ($t in $env:TESTS.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
+            $n = $t.Replace("/", "_")
+            Remove-Item $log -ErrorAction SilentlyContinue
+            $swf = (Resolve-Path "tests/tests/swfs/$t/test.swf").Path
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process $env:FP_EXE -ArgumentList "`"$swf`"" -PassThru
+            $last = -1; $still = 0
+            while ($sw.Elapsed.TotalSeconds -lt [double]$env:MAX_SECONDS -and -not $p.HasExited) {
+              Start-Sleep -Milliseconds 250
+              $s = -1
+              if (Test-Path $log) { $s = (Get-Item $log).Length }
+              if ($s -ge 0 -and $s -eq $last) { $still++ } else { $still = 0 }
+              $last = $s
+              if ($still -ge 4 * [int]$env:IDLE) { break }
+            }
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            Start-Sleep -Milliseconds 500
+            "$t $($sw.Elapsed.TotalSeconds)s" | Add-Content out/timings.txt
+            if (Test-Path $log) { Copy-Item $log "out/$n.txt" } else { "NO LOG for $t" }
+          }
+
+      - name: Install player (macOS)
+        if: matrix.kind == 'macos'
+        run: |
+          if [ "$(uname -m)" = arm64 ] && ! /usr/bin/pgrep -q oahd; then
+            sudo softwareupdate --install-rosetta --agree-to-license || true
+          fi
+          mkdir -p "$RUNNER_TEMP/fp" && cd "$RUNNER_TEMP/fp"
+          curl -fsSLO "$FP_BASE/flashplayer_32_sa_debug.dmg"
+          [ "$(md5 -q flashplayer_32_sa_debug.dmg)" = 11c370af028a3f249e26a7e5ce06912e ]
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/fp/mnt" flashplayer_32_sa_debug.dmg
+          APP=$(find mnt -maxdepth 1 -name '*.app' | head -n1)
+          cp -R "$APP" "$RUNNER_TEMP/fp/"
+          APP="$RUNNER_TEMP/fp/$(basename "$APP")"
+          xattr -dr com.apple.quarantine "$APP" || true
+          echo "FP_EXE=$(find "$APP/Contents/MacOS" -type f -perm -u+x | head -n1)" >> "$GITHUB_ENV"
+
+      - name: Run tests (macOS)
+        if: matrix.kind == 'macos'
+        run: |
+          mkdir -p out
+          sudo mkdir -p "/Library/Application Support/Macromedia"
+          printf 'TraceOutputFileEnable=1\nSuppressDebuggerExceptionDialogs=1\n' |
+            sudo tee "/Library/Application Support/Macromedia/mm.cfg" > ~/mm.cfg
+          LOG="$HOME/Library/Preferences/Macromedia/Flash Player/Logs/flashlog.txt"
+          for t in $TESTS; do
+            n=$(echo "$t" | tr / _)
+            rm -f "$LOG"
+            "$FP_EXE" "$PWD/tests/tests/swfs/$t/test.swf" & P=$!
+            i=0; last=-1; still=0
+            while [ $i -lt $(( MAX_SECONDS * 4 )) ] && kill -0 $P 2>/dev/null; do
+              sleep 0.25; i=$((i+1))
+              s=$(stat -f %z "$LOG" 2>/dev/null || echo -1)
+              if [ "$s" -ge 0 ] && [ "$s" = "$last" ]; then still=$((still+1)); else still=0; fi
+              last=$s
+              [ $still -ge $(( IDLE * 4 )) ] && break
+            done
+            kill $P 2>/dev/null || true
+            sleep 0.5
+            echo "$t $((i/4))s" >> out/timings.txt
+            cp "$LOG" "out/$n.txt" || echo "NO LOG for $t"
+          done
+
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flash-${{ matrix.name }}
+          path: out/
+          if-no-files-found: warn
