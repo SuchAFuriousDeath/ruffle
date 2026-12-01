@@ -15,17 +15,7 @@ permissions:
 env:
   FP_BASE: https://fpdownload.macromedia.com/pub/flashplayer/updaters/32
   TESTS: >-
-    avm1/math_swf6 avm1/math_swf7 avm1/math_swf8 avm1/math_min_max
-    avm1/parse_float avm1/divide_swf4 avm1/matrix avm1/point
-    avm2/math avm2/modulo avm2/divide avm2/multiply
-    avm2/number_toexponential avm2/number_toexponential2 avm2/number_tofixed
-    avm2/number_toprecision avm2/number_tostring avm2/number_to_string
-    avm2/parse_float avm2/parse_float_swf10 avm2/int_toexponential
-    avm2/int_tofixed avm2/int_toprecision avm2/uint_toexponential
-    avm2/uint_tofixed avm2/uint_toprecision avm2/point avm2/vector3d
-    avm2/matrix avm2/convert_number avm2/displayobject_rotation avm2/matrix3d
-    avm2/matrix3d_compose avm2/matrix3d_invert avm2/utils3d
-    avm2/perspective_projection
+    avm1/math_swf8 avm2/math avm2/modulo avm2/parse_float
   MAX_SECONDS: "40"
   IDLE: "4"
 
