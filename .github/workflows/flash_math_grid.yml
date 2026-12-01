@@ -32,6 +32,10 @@ jobs:
       matrix:
         include:
           - { name: linux-x64, os: ubuntu-24.04, kind: linux }
+          - { name: windows-x64, os: windows-2025, kind: windows }
+          - { name: windows-arm64, os: windows-11-arm, kind: windows }
+          - { name: macos-x64, os: macos-15-intel, kind: macos }
+          - { name: macos-arm64, os: macos-15, kind: macos }
     steps:
       - uses: actions/checkout@v4
         with:
