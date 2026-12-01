@@ -1,0 +1,30 @@
+num_ticks = 1
+
+[[compilers]]
+type = "Rascal"
+target = "test.swf"
+scripts = ["test.as"]
+swf_version = 8
+
+[subtests.flash_linux]
+filter = 'os = "linux"'
+output_path = "output.txt"
+
+[subtests.flash_macos_x86_64]
+filter = 'all(os = "macos", arch = "x86_64")'
+output_path = "output.macos.txt"
+
+[subtests.flash_macos_aarch64]
+filter = 'all(os = "macos", arch = "aarch64")'
+output_path = "output.macos.txt"
+known_failure.ruffle_check = false
+
+[subtests.flash_windows]
+filter = 'all(os = "windows", arch = "x86_64")'
+output_path = "output.windows.txt"
+known_failure.ruffle_check = false
+
+[subtests.flash_windows_aarch64]
+filter = 'all(os = "windows", arch = "aarch64")'
+output_path = "output.windows_aarch64.txt"
+known_failure.ruffle_check = false
