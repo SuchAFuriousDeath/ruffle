@@ -1,5 +1,5 @@
 num_ticks = 1
-known_failure.panic = "Dimension Y is zero"
+known_failure = true
 
 [[compilers]]
 type = "Rascal"

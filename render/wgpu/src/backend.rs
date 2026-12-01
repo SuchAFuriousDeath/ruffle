@@ -368,11 +368,11 @@ impl<T: RenderTarget> WgpuRenderBackend<T> {
             let mut height = bitmap.height();
             if width > max_size {
                 width = max_size;
-                height = (max_size as f32 / ratio) as u32;
+                height = ((max_size as f32 / ratio) as u32).max(1);
             }
             if height > max_size {
                 height = max_size;
-                width = (max_size as f32 * ratio) as u32;
+                width = ((max_size as f32 * ratio) as u32).max(1);
             }
             let resized = image::imageops::resize(&image, width, height, FilterType::CatmullRom);
             *bitmap = Bitmap::new(width, height, BitmapFormat::Rgba, resized.into_raw());
@@ -798,6 +798,11 @@ impl<T: RenderTarget + 'static> RenderBackend for WgpuRenderBackend<T> {
         bounds: PixelRegion,
     ) -> Option<Box<dyn SyncHandle>> {
         let texture = as_texture(&handle);
+
+        if bounds.x_max > texture.texture.width() || bounds.y_max > texture.texture.height() {
+            // The texture was shrunk by `clamp_bitmap` and can't hold the region.
+            return None;
+        }
 
         let extent = wgpu::Extent3d {
             width: texture.texture.width(),
