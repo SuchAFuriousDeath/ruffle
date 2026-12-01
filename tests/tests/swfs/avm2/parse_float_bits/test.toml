@@ -1,0 +1,17 @@
+num_ticks = 1
+
+[[compilers]]
+type = "Asc"
+target = "test.swf"
+class = "Test"
+scripts = ["Test.as"]
+swf_version = 15
+
+[subtests.flash_linux_macos]
+filter = 'any(os = "linux", os = "macos")'
+output_path = "output.txt"
+
+[subtests.flash_windows]
+filter = 'os = "windows"'
+output_path = "output.txt"
+known_failure.ruffle_check = false
