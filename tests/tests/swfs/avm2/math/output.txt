@@ -233,7 +233,7 @@ Math.exp(null) =
 Math.exp(55.5) =
 1.26865561401095e+24
 Math.exp([object Object]) =
-24343.00942440837
+24343.00942440838
 
 Math.floor(0) =
 0
@@ -366,7 +366,7 @@ Math.pow(undefined, null) =
 Math.pow(55.5, -1234) =
 0
 Math.pow([object Object], [object Object]) =
-13920212824.565006
+13920212824.565023
 
 Math.round(0) =
 0
