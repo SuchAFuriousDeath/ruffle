@@ -165,7 +165,8 @@ pub fn run_inner_goto_frame<'gc>(
     }
 
     *context.frame_phase = FramePhase::Exit;
-    broadcast_frame_exited(context);
+    dispatch_frame_exited(context);
+    LoadManager::run_nested_exit_frame(context);
 
     // We cannot easily remove dead `GcWeak` instances from the orphan list
     // inside `each_orphan_movie`, since the callback may modify the orphan list.
@@ -193,11 +194,14 @@ pub fn broadcast_frame_constructed(context: &mut UpdateContext) {
 
 /// Broadcast a `exitFrame` event to all `DisplayObject`s.
 pub fn broadcast_frame_exited(context: &mut UpdateContext) {
+    dispatch_frame_exited(context);
+    LoadManager::run_exit_frame(context);
+}
+
+fn dispatch_frame_exited(context: &mut UpdateContext) {
     let exit_frame_evt = EventObject::bare_default_event(context, "exitFrame");
     let dobject_constr = context.avm2.classes().display_object;
     Avm2::broadcast_event(context, exit_frame_evt, dobject_constr);
-
-    LoadManager::run_exit_frame(context);
 }
 
 /// Empty the `context.frame_script_cleanup_queue` by running frame scripts for

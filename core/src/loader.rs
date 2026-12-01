@@ -491,6 +491,15 @@ impl<'gc> LoadManager<'gc> {
         {
             movie.try_fire_loaderinfo_events(context);
         }
+
+        Self::run_nested_exit_frame(context);
+    }
+
+    /// Like `run_exit_frame`, but for the nested frame of a goto, which
+    /// doesn't fire the root movie's `LoaderInfo` events.
+    // TODO: Find out whether Flash Player fires the events of movies loaded
+    // by a `Loader` in a nested frame.
+    pub fn run_nested_exit_frame(context: &mut UpdateContext<'gc>) {
         let handles: Vec<_> = context.load_manager.0.iter().map(|(h, _)| h).collect();
         for handle in handles {
             if let Some(MovieLoader { target_clip, .. }) = context.load_manager.get_loader(handle)
