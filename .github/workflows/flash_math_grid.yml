@@ -31,6 +31,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: linux-x64, os: ubuntu-24.04, kind: linux }
+          - { name: windows-x64, os: windows-2025, kind: windows }
+          - { name: windows-arm64, os: windows-11-arm, kind: windows }
+          - { name: macos-x64, os: macos-15-intel, kind: macos }
           - { name: macos-arm64, os: macos-15, kind: macos }
     steps:
       - uses: actions/checkout@v4
@@ -163,34 +167,3 @@ jobs:
           if-no-files-found: warn
 
 
-  ruffle:
-    name: ruffle ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-15-intel]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: math-platform-subtests
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: mathgrid-ci
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt install -y $(cat .github/linux-dependencies.txt)
-      - name: Run
-        shell: bash
-        run: |
-          for f in math_bits number_format_methods_grid parse_float_bits; do
-            cargo test -p tests --profile ci -- $f || true
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ruffle-${{ matrix.os }}
-          path: tests/tests/swfs/*/*/output.ruffle.txt
