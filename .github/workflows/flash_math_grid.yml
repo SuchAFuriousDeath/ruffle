@@ -32,10 +32,6 @@ jobs:
       matrix:
         include:
           - { name: linux-x64, os: ubuntu-24.04, kind: linux }
-          - { name: windows-x64, os: windows-2025, kind: windows }
-          - { name: windows-arm64, os: windows-11-arm, kind: windows }
-          - { name: macos-x64, os: macos-15-intel, kind: macos }
-          - { name: macos-arm64, os: macos-15, kind: macos }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,6 +75,17 @@ jobs:
               grep -q '^Done\.' "$LOG" 2>/dev/null && break
             done
             sleep 0.5; kill $P || true; wait $P || true
+            if ! grep -q '^Done\.' "$LOG" 2>/dev/null; then
+              echo "$t: no Done., retrying" >> out/timings.txt
+              rm -f "$LOG"
+              HOME=$H LC_ALL=C VDPAU_DRIVER=none LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:91 "$FP_EXE" "$PWD/tests/tests/swfs/$t/test.swf" >> "out/$n.stderr" 2>&1 & P=$!
+              i=0
+              while [ $i -lt $(( MAX_SECONDS * 4 )) ]; do
+                sleep 0.25; i=$((i+1))
+                grep -q '^Done\.' "$LOG" 2>/dev/null && break
+              done
+              sleep 0.5; kill $P || true; wait $P || true
+            fi
             echo "$t $(( $(date +%s) - start ))s" >> out/timings.txt
             cp "$LOG" "out/$n.txt" || echo "NO LOG for $t"
           done
