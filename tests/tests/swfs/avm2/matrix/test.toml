@@ -1,5 +1,16 @@
 num_ticks = 1
 
-[approximations]
-number_patterns = ["\\(a=(.+?), b=(.+?), c=(.+?), d=(.+?), tx=(.+?), ty=(.+?)\\)"]
-max_relative = 0.00000011920928955078125
+# Flash Player 32 on macOS gives slightly different results for
+# matrix.createBox(2, 3, 5).
+[subtests.flash_linux_windows]
+filter = 'any(os = "linux", os = "windows")'
+output_path = "output.txt"
+
+[subtests.flash_macos_x86_64]
+filter = 'all(os = "macos", arch = "x86_64")'
+output_path = "output.macos.txt"
+
+[subtests.flash_macos_aarch64]
+filter = 'all(os = "macos", arch = "aarch64")'
+output_path = "output.macos.txt"
+known_failure.ruffle_check = false
