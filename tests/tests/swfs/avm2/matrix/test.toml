@@ -1,5 +1,17 @@
 num_ticks = 1
 
-[approximations]
+# Flash Player 32 on macOS gives slightly different results for
+# matrix.createBox(2, 3, 5). Ruffle on macOS arm64 printed the Linux and
+# Windows results in one CI run, so the macOS subtest allows a relative
+# difference of f64::EPSILON.
+[subtests.flash_linux_windows]
+filter = 'not(os = "macos")'
+output_path = "output.txt"
+
+[subtests.flash_macos]
+filter = 'os = "macos"'
+output_path = "output.macos.txt"
+
+[subtests.flash_macos.approximations]
 number_patterns = ["\\(a=(.+?), b=(.+?), c=(.+?), d=(.+?), tx=(.+?), ty=(.+?)\\)"]
-max_relative = 0.00000011920928955078125
+max_relative = 2.220446049250313e-16
