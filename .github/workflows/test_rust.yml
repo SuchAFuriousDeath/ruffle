@@ -2,7 +2,7 @@ name: Test Rust
 
 on:
   push:
-    branches: [master]
+    branches: [master, ci-math-existing-subtests]
   pull_request:
     branches: [master]
 
