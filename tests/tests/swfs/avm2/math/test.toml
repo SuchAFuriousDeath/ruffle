@@ -1,9 +1,5 @@
 num_ticks = 1
 
-# Ruffle's Math.pow differs from Flash Player in the last digits.
-[approximations]
-bare_numbers = true
-max_relative = 0.000000000000005
 
 # Flash Player 32 gives slightly different results per platform for some
 # Math functions.

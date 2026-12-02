@@ -2,7 +2,7 @@ name: Test Rust
 
 on:
   push:
-    branches: [master, ci-math-existing-tests]
+    branches: [master, ci-math-noapprox]
   pull_request:
     branches: [master]
 
