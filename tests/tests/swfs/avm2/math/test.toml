@@ -1,5 +1,24 @@
 num_ticks = 1
 
+# Ruffle's Math.pow differs from Flash Player in the last digits.
 [approximations]
 bare_numbers = true
 max_relative = 0.000000000000005
+
+# Flash Player 32 gives slightly different results per platform for some
+# Math functions.
+[subtests.flash_linux]
+filter = 'not(any(os = "macos", os = "windows"))'
+output_path = "output.linux.txt"
+
+[subtests.flash_macos]
+filter = 'os = "macos"'
+output_path = "output.macos.txt"
+
+[subtests.flash_windows_x86_64]
+filter = 'all(os = "windows", not(arch = "aarch64"))'
+output_path = "output.windows_x86_64.txt"
+
+[subtests.flash_windows_aarch64]
+filter = 'all(os = "windows", arch = "aarch64")'
+output_path = "output.windows_aarch64.txt"
