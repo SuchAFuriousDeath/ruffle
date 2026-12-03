@@ -1484,6 +1484,7 @@ pub fn draw<'gc>(
         use_bitmap_cache: false,
         stage: context.stage,
         player_runtime: context.avm2.player_runtime,
+        time: context.timers.current_time(),
     };
 
     // Make the screen opacity match the opacity of this bitmap

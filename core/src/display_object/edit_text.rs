@@ -33,8 +33,6 @@ use crate::player::PlayerRuntime;
 use crate::string::{AvmString, SwfStrExt as _, WStr, WString, utils as string_utils};
 use crate::tag_utils::SwfMovie;
 use crate::vminterface::{AvmObject, Instantiator};
-use chrono::DateTime;
-use chrono::Utc;
 use core::fmt;
 use gc_arena::barrier::unlock;
 use gc_arena::lock::{Lock, RefLock};
@@ -49,6 +47,7 @@ use ruffle_render::transform::Transform;
 use ruffle_wstr::WStrToUtf8;
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::VecDeque;
+use std::time::Duration;
 use swf::{CharacterId, Color, ColorTransform, Point, Rectangle, Twips};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -1071,17 +1070,17 @@ impl<'gc> EditText<'gc> {
     }
 
     /// Returns the selection, but takes into account whether the selection should be rendered.
-    fn visible_selection(self) -> Option<TextSelection> {
-        let selection = self.0.selection.get()?;
+    fn visible_selection(self, time: Duration) -> Option<TextSelection> {
+        let mut selection = self.0.selection.get()?;
         if selection.is_caret() {
-            if self.has_focus()
-                && !self.0.flags.get().contains(EditTextFlag::READ_ONLY)
-                && !selection.blinks_now()
-            {
-                Some(selection)
-            } else {
-                None
+            if !self.has_focus() || self.0.flags.get().contains(EditTextFlag::READ_ONLY) {
+                return None;
             }
+
+            let blinks = selection.blinks_at(time);
+            self.0.selection.set(Some(selection));
+
+            (!blinks).then_some(selection)
         } else {
             if self.has_focus() || self.always_show_selection() {
                 Some(selection)
@@ -1147,7 +1146,7 @@ impl<'gc> EditText<'gc> {
 
     /// Render the selection background.
     fn render_selection_background(self, context: &mut RenderContext<'_, 'gc>) {
-        let Some(selection) = self.visible_selection() else {
+        let Some(selection) = self.visible_selection(context.time) else {
             return;
         };
         if selection.is_caret() {
@@ -1258,7 +1257,7 @@ impl<'gc> EditText<'gc> {
             ..Default::default()
         });
 
-        let visible_selection = self.visible_selection();
+        let visible_selection = self.visible_selection(context.time);
 
         let caret = if let LayoutContent::Text { start, end, .. } = &lbox.content()
             && let Some(visible_selection) = visible_selection
@@ -3284,8 +3283,8 @@ pub struct TextSelection {
     from: usize,
     to: usize,
 
-    /// The time the caret should begin blinking
-    blink_epoch: DateTime<Utc>,
+    /// The time the caret began blinking, or `None` if it hasn't been rendered yet.
+    blink_epoch: Option<Duration>,
 }
 
 impl PartialEq for TextSelection {
@@ -3297,13 +3296,13 @@ impl PartialEq for TextSelection {
 impl Eq for TextSelection {}
 
 impl TextSelection {
-    const BLINK_CYCLE_DURATION_MS: u32 = 1000;
+    const BLINK_CYCLE_DURATION_MS: u128 = 1000;
 
     pub fn for_position(position: usize) -> Self {
         Self {
             from: position,
             to: position,
-            blink_epoch: Utc::now(),
+            blink_epoch: None,
         }
     }
 
@@ -3311,7 +3310,7 @@ impl TextSelection {
         Self {
             from,
             to,
-            blink_epoch: Utc::now(),
+            blink_epoch: None,
         }
     }
 
@@ -3381,13 +3380,17 @@ impl TextSelection {
     }
 
     pub fn reset_blinking(&mut self) {
-        self.blink_epoch = Utc::now();
+        self.blink_epoch = None;
     }
 
-    /// Returns true if the caret should not be visible now due to blinking.
-    pub fn blinks_now(&self) -> bool {
-        let millis = (Utc::now() - self.blink_epoch).num_milliseconds() as u32;
-        2 * (millis % Self::BLINK_CYCLE_DURATION_MS) >= Self::BLINK_CYCLE_DURATION_MS
+    /// Returns true if the caret should not be visible at the given time due to blinking.
+    ///
+    /// The caret starts blinking at the first time it's asked about.
+    pub fn blinks_at(&mut self, time: Duration) -> bool {
+        let epoch = *self.blink_epoch.get_or_insert(time);
+        let millis = time.saturating_sub(epoch).as_millis() % Self::BLINK_CYCLE_DURATION_MS;
+
+        2 * millis >= Self::BLINK_CYCLE_DURATION_MS
     }
 }
 

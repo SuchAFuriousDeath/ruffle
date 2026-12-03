@@ -610,6 +610,9 @@ pub struct RenderContext<'a, 'gc> {
 
     /// The runtime we're emulating (Flash Player or AIR).
     pub player_runtime: PlayerRuntime,
+
+    /// The time that the player has been ticked for, which the caret blinks with.
+    pub time: Duration,
 }
 
 impl<'gc> RenderContext<'_, 'gc> {

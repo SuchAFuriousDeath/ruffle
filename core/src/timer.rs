@@ -72,6 +72,11 @@ pub struct Timers<'gc> {
 }
 
 impl<'gc> Timers<'gc> {
+    /// The time that the player has been ticked for.
+    pub fn current_time(&self) -> Duration {
+        self.current_time - TimerTimestamp::ZERO
+    }
+
     /// Ticks all timers and runs necessary callbacks.
     pub fn update_timers(context: &mut UpdateContext<'gc>, dt: FloatDuration) -> Option<f64> {
         context.timers.current_time += dt.to_std();
