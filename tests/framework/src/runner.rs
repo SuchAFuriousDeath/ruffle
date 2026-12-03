@@ -292,7 +292,7 @@ impl TestRunner {
         });
         // Rendering has side-effects (such as processing 'DisplayObject.scrollRect' updates).
         // The frame itself doesn't have to be drawn, as capturing an image renders again.
-        self.player.lock().unwrap().render_no_draw();
+        self.player.lock().unwrap().render();
 
         let trigger = ImageTrigger::SpecificIteration(self.current_iteration);
         if let Some((name, comp)) = self.take_image_comparison_by_trigger(trigger) {
