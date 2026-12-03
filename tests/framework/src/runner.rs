@@ -304,7 +304,7 @@ impl TestRunner {
         // Rendering has side-effects (such as processing 'DisplayObject.scrollRect' updates).
         // The frame itself doesn't have to be drawn, as capturing an image renders again.
         let t0 = std::time::Instant::now();
-        self.player.lock().unwrap().render_no_draw();
+        self.player.lock().unwrap().render();
         eprintln!(
             "CARETDBG t={:.1} render_no_draw_ms={}",
             std::time::SystemTime::now()
