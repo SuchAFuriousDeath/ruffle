@@ -244,7 +244,9 @@ impl TestRunner {
         }
         self.preloaded = true;
 
+        let t0 = std::time::Instant::now();
         self.player.lock().unwrap().tick(self.frame_time);
+        eprintln!("CARETDBG iter={} tick_ms={}", self.current_iteration + 1, t0.elapsed().as_secs_f64() * 1000.0);
         self.remaining_iterations -= 1;
         self.current_iteration += 1;
         self.executor.run();
@@ -292,17 +294,22 @@ impl TestRunner {
         });
         // Rendering has side-effects (such as processing 'DisplayObject.scrollRect' updates).
         // The frame itself doesn't have to be drawn, as capturing an image renders again.
+        let t0 = std::time::Instant::now();
         self.player.lock().unwrap().render_no_draw();
+        eprintln!("CARETDBG render_no_draw_ms={}", t0.elapsed().as_secs_f64() * 1000.0);
 
         let trigger = ImageTrigger::SpecificIteration(self.current_iteration);
         if let Some((name, comp)) = self.take_image_comparison_by_trigger(trigger) {
-            capture_and_compare_image(
+            let t0 = std::time::Instant::now();
+            let r = capture_and_compare_image(
                 &self.root_path,
                 &self.player,
                 &name,
                 comp,
                 self.render_interface.as_deref(),
-            )?;
+            );
+            eprintln!("CARETDBG capture {name} ms={}", t0.elapsed().as_secs_f64() * 1000.0);
+            r?;
         }
 
         Ok(())

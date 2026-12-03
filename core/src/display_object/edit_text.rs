@@ -3387,6 +3387,7 @@ impl TextSelection {
     /// Returns true if the caret should not be visible now due to blinking.
     pub fn blinks_now(&self) -> bool {
         let millis = (Utc::now() - self.blink_epoch).num_milliseconds() as u32;
+        eprintln!("CARETDBG blinks_now millis={millis} hidden={}", 2 * (millis % Self::BLINK_CYCLE_DURATION_MS) >= Self::BLINK_CYCLE_DURATION_MS);
         2 * (millis % Self::BLINK_CYCLE_DURATION_MS) >= Self::BLINK_CYCLE_DURATION_MS
     }
 }
