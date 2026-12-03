@@ -1,0 +1,121 @@
+name: Caret flakiness experiment
+
+# Research workflow for the fork only: runs the edittext_caret tests many times.
+
+on:
+  push:
+    branches: ['ci-caret-*']
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: Isolated iterations
+        default: '60'
+      loaded_iterations:
+        description: Iterations running all visual tests with -j 4
+        default: '6'
+
+env:
+  FEATURES: lzma,jpegxr,imgtests
+  CARGO_INCREMENTAL: '1'
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+  RUSTUP_WINDOWS_PATH_ADD_BIN: '1'
+  XDG_RUNTIME_DIR: ''
+  ITERATIONS: ${{ inputs.iterations || '60' }}
+  LOADED_ITERATIONS: ${{ inputs.loaded_iterations || '6' }}
+
+jobs:
+  caret:
+    name: Caret ${{ matrix.os }} dxc=${{ matrix.dxc }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        dxc: [true, false]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "caret-exp"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Use DXC for DX12 shaders
+        if: runner.os == 'Windows' && matrix.dxc
+        shell: bash
+        run: |
+          arch=$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo x64)
+          sdk=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/$arch | sort -V | tail -1)
+          cygpath -w "$sdk" >> $GITHUB_PATH
+
+      - name: Build
+        shell: bash
+        run: cargo nextest run --cargo-profile ci -p tests --features ${FEATURES} --no-run
+
+      - name: Isolated iterations
+        shell: bash
+        env:
+          RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+        run: |
+          fails=0
+          for i in $(seq 1 "$ITERATIONS"); do
+            cargo nextest run --cargo-profile ci -p tests --features ${FEATURES} \
+              --retries 0 --no-fail-fast --no-capture -E 'test(edittext_caret)' > out.txt 2>&1 || true
+            grep -E 'CARETDBG' out.txt | sed "s/^/iso $i /" >> caretdbg.txt || true
+            if grep -qE 'failed:|FAILED' out.txt; then
+              fails=$((fails+1))
+              echo "::warning::isolated iteration $i failed"
+              grep -E 'failed:|FAILED|---- ' out.txt
+            fi
+          done
+          echo "ISOLATED_FAILS=$fails/$ITERATIONS" | tee -a summary.txt
+
+      - name: Loaded iterations
+        shell: bash
+        env:
+          RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+        run: |
+          fails=0
+          for i in $(seq 1 "$LOADED_ITERATIONS"); do
+            cargo nextest run --cargo-profile ci -p tests --features ${FEATURES} \
+              --retries 0 --no-fail-fast -j 4 -E 'test(/^visual\//)' > out.txt 2>&1 || true
+            grep -E 'edittext_caret' out.txt | grep -vE '^\s*PASS' | sed "s/^/loaded $i /" || true
+            if grep -qE 'FAIL .*edittext_caret' out.txt; then
+              fails=$((fails+1))
+              echo "::warning::loaded iteration $i: caret test failed"
+            fi
+            grep -E 'Summary' out.txt || true
+          done
+          echo "LOADED_FAILS=$fails/$LOADED_ITERATIONS" | tee -a summary.txt
+
+      - name: Timing summary
+        if: always()
+        shell: bash
+        run: |
+          cat summary.txt || true
+          if [ -f caretdbg.txt ]; then
+            echo "max blinks_now millis per test frame (iteration, test order as printed):"
+            grep -oE 'millis=[0-9]+' caretdbg.txt | cut -d= -f2 | sort -n | uniq -c | tail -20
+            grep -cE 'hidden=true' caretdbg.txt || true
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: caret_${{ matrix.os }}_dxc_${{ matrix.dxc }}
+          path: |
+            caretdbg.txt
+            summary.txt
+            tests*/**/*.actual*.png
+            tests*/**/*.difference*.png
