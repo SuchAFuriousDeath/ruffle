@@ -56,7 +56,17 @@ impl Surface {
             quality.sample_count(),
             frame_buffer_format,
         );
+        let t0 = std::time::Instant::now();
         let pipelines = descriptors.pipelines(sample_count, frame_buffer_format);
+        eprintln!(
+            "CARETDBG t={:.1} surface_new sample_count={sample_count} pipelines_ms={}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs_f64()
+                * 1000.0,
+            t0.elapsed().as_secs_f64() * 1000.0
+        );
         Self {
             size,
             quality,

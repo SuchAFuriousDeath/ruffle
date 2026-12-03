@@ -25,12 +25,18 @@ env:
 
 jobs:
   caret:
-    name: Caret ${{ matrix.os }}
+    name: Caret ${{ matrix.os }} dxc=${{ matrix.dxc }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm, ubuntu-24.04, macos-26]
+        dxc: [true]
+        include:
+          - os: windows-2025
+            dxc: false
+          - os: windows-11-arm
+            dxc: false
     steps:
       - uses: actions/checkout@v7
 
@@ -51,7 +57,7 @@ jobs:
           tool: cargo-nextest
 
       - name: Use DXC for DX12 shaders
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.dxc
         shell: bash
         run: |
           arch=$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo x64)
@@ -112,7 +118,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: caret_${{ matrix.os }}
+          name: caret_${{ matrix.os }}_dxc_${{ matrix.dxc }}
           path: |
             caretdbg.txt
             summary.txt
