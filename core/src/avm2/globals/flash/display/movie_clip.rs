@@ -360,10 +360,6 @@ pub fn goto_and_play<'gc>(
         let frame_or_label = args.get_value(0);
         let scene = args.try_get_string(1);
 
-        if !mc.should_queue_gotos() {
-            mc.set_avm2_is_playing(true);
-        }
-
         goto_frame(activation, mc, frame_or_label, scene, StopOrPlay::Play)?;
     }
 
@@ -560,10 +556,6 @@ pub fn prev_scene<'gc>(
             length: _,
         }) = mc.previous_scene()
     {
-        if !mc.should_queue_gotos() {
-            mc.set_avm2_is_playing(true);
-        }
-
         let goto_info = GotoInfo {
             frame: start,
             stop_or_play: StopOrPlay::Play,
@@ -592,10 +584,6 @@ pub fn next_scene<'gc>(
             length: _,
         }) = mc.next_scene()
     {
-        if !mc.should_queue_gotos() {
-            mc.set_avm2_is_playing(true);
-        }
-
         let goto_info = GotoInfo {
             frame: start,
             stop_or_play: StopOrPlay::Play,
