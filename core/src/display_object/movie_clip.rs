@@ -951,7 +951,7 @@ impl<'gc> MovieClip<'gc> {
                 // When in SWFv9 and a "queued" goto is triggered to the current
                 // frame, the goto will be run immediately. This will result in
                 // a no-op goto running and `skip_next_enter_frame` being set.
-                self.goto_frame_now(context, goto_info, false);
+                self.goto_frame_now(context, goto_info);
             } else {
                 // On all other versions, as well as in SWFv9 for gotos not to
                 // the current frame, the goto is properly queued.
@@ -970,35 +970,19 @@ impl<'gc> MovieClip<'gc> {
         } else {
             // If we're not currently running a frame script, we can just perform
             // the goto right now.
-            self.goto_frame_now(context, goto_info, false);
+            self.goto_frame_now(context, goto_info);
         }
     }
 
-    fn goto_frame_now(
-        self,
-        context: &mut UpdateContext<'gc>,
-        goto_info: GotoInfo,
-        is_queued: bool,
-    ) {
+    fn goto_frame_now(self, context: &mut UpdateContext<'gc>, goto_info: GotoInfo) {
         match goto_info.stop_or_play {
+            // Stopping gotos don't clear `AVM2_IS_PLAYING`; see the
+            // documentation on that flag.
             StopOrPlay::Stop => self.stop(context),
-            StopOrPlay::Play => self.play(),
-        }
-
-        if is_queued {
-            match goto_info.stop_or_play {
-                StopOrPlay::Stop => {
-                    // Queued stops don't clear the `AVM2_IS_PLAYING` flag. See
-                    // the documentation on that flag for more information.
-                }
-                StopOrPlay::Play => {
-                    self.set_avm2_is_playing(true);
-                }
+            StopOrPlay::Play => {
+                self.set_avm2_is_playing(true);
+                self.play();
             }
-        } else {
-            // For non-queued gotos, `avm2_is_playing` is (sometimes) already
-            // set by the caller of `goto_frame` (the AS3 `MovieClip` native
-            // methods)
         }
 
         // In AS3, no-op gotos have side effects that are visible to user
@@ -2557,7 +2541,7 @@ impl<'gc> MovieClip<'gc> {
 
         let goto_info = self.0.queued_goto.take();
         if let Some(goto_info) = goto_info {
-            self.goto_frame_now(context, goto_info, true);
+            self.goto_frame_now(context, goto_info);
 
             // In SWFv10+, the `goto_frame_now` above will trigger an inner goto
             // frame, which will call `construct_frame`. However, this is not
@@ -5080,19 +5064,17 @@ bitflags! {
         ///    clip, unless this clip has only one frame.
         ///  - The property is set to `false` when `stop()` is called on this
         ///    clip.
-        ///  - The property is set to `true` when an immediately-executing
-        ///    `gotoAndPlay()`, `nextScene()`, or `prevScene()` is called on
-        ///    this clip, unless this clip has only one frame.
-        ///  - The property is set to `true` when a queued `gotoAndPlay()`,
-        ///    `nextScene()`, or `prevScene()` executes on this clip. (This
-        ///    situation is impossible if the clip has only one frame, as queued
-        ///    gotos don't execute on single-frame clips).
+        ///  - The property is set to `true` when a `gotoAndPlay()`,
+        ///    `nextScene()`, or `prevScene()` runs on this clip (at the call,
+        ///    or after the frame script if the goto is queued), unless this
+        ///    clip has only one frame.
         ///
-        /// Notably, the property is NOT set to `false` when a `gotoAndStop()`,
-        /// `nextFrame()`, or `prevFrame()` executes on this clip (regardless of
-        /// whether or not it is queued); nor is it ever changed when the user
-        /// manually interacts with the root movie using the default context
-        /// menu (with the "Play", "Rewind", "Forward", and "Back" entries).
+        /// Notably, the property is NOT set to `false` when `gotoAndStop()`,
+        /// `nextFrame()`, or `prevFrame()` stops this clip, whether the goto
+        /// runs immediately or is queued; nor is it ever changed when the
+        /// user manually interacts with the root movie using the default
+        /// context menu (with the "Play", "Rewind", "Forward", and "Back"
+        /// entries).
         const AVM2_IS_PLAYING = 1 << 2;
 
         /// Executing an AVM2 frame script.
