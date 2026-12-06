@@ -949,9 +949,11 @@ impl<'gc> MovieClip<'gc> {
         if self.should_queue_gotos() {
             if self.swf_version() <= 9 && goto_info.frame == self.current_frame() {
                 // When in SWFv9 and a "queued" goto is triggered to the current
-                // frame, the goto will be run immediately. This will result in
-                // a no-op goto running and `skip_next_enter_frame` being set.
-                self.goto_frame_now(context, goto_info);
+                // frame, the no-op goto will be run immediately, setting
+                // `skip_next_enter_frame`. Playing or stopping the clip is
+                // still queued, like for other queued gotos.
+                self.no_op_goto(context);
+                self.0.queued_goto.set(Some(goto_info));
             } else {
                 // On all other versions, as well as in SWFv9 for gotos not to
                 // the current frame, the goto is properly queued.
