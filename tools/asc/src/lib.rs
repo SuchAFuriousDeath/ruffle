@@ -50,6 +50,11 @@ pub fn run_asc(config: AscConfig) -> anyhow::Result<()> {
             .unwrap_or_else(|| "macromedia.asc.embedding.Main".to_string()),
     ];
 
+    // EXPERIMENT ONLY: RUFFLE_ASC_JVM_FLAGS=0 restores the old command line.
+    if std::env::var_os("RUFFLE_ASC_JVM_FLAGS").is_some_and(|v| v == "0") {
+        cli_args.drain(0..2);
+    }
+
     cli_args.extend(config.args);
 
     let mut command = Command::new("java");
