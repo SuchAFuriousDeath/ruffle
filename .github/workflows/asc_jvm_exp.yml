@@ -1,0 +1,91 @@
+# EXPERIMENT ONLY: paired benchmark of the asc JVM flags. Each job builds once,
+# then runs the test step 4 times on the same runner, alternating between the
+# old java command line (A, RUFFLE_ASC_JVM_FLAGS=0) and the new one (B):
+# ABBA on odd run attempts, BAAB on even ones.
+name: asc JVM flags experiment
+
+on:
+  push:
+    branches: [ci-asc-jvm-flags-exp]
+  workflow_dispatch:
+
+env:
+  FEATURES: lzma,jpegxr,imgtests
+  TEST_OPTS: --workspace --locked --no-fail-fast -j 4
+  CARGO_INCREMENTAL: '1'
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+  RUSTUP_WINDOWS_PATH_ADD_BIN: '1'
+  XDG_RUNTIME_DIR: ''
+
+jobs:
+  bench:
+    name: Bench / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-26]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Enable freetype tests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: echo FEATURES=${FEATURES},freetype | tee -a $GITHUB_ENV
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "asc-jvm-exp"
+
+      - name: Install cargo nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Use DXC for DX12 shaders
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          arch=$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo x64)
+          sdk=$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/$arch | sort -V | tail -1)
+          test -f "$sdk/dxcompiler.dll"
+          test -f "$sdk/dxil.dll"
+          cygpath -w "$sdk" >> $GITHUB_PATH
+
+      - name: Java version
+        shell: bash
+        run: |
+          which java
+          java -version
+
+      - name: Build tests
+        shell: bash
+        run: cargo nextest run --profile ci --cargo-profile ci --workspace --locked --features ${FEATURES} --no-run
+
+      - name: Run tests (paired passes)
+        shell: bash
+        env:
+          RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+        run: |
+          if [ $(( ${{ github.run_attempt }} % 2 )) = 1 ]; then order="A B B A"; else order="B A A B"; fi
+          i=0
+          for v in $order; do
+            i=$((i+1))
+            if [ $v = A ]; then flags=0; else flags=1; fi
+            echo "::group::Pass $i ($v)"
+            RUFFLE_ASC_JVM_FLAGS=$flags cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES} 2>&1 | tee pass.log || true
+            echo "::endgroup::"
+            echo "PASSRESULT attempt=${{ github.run_attempt }} pass=$i variant=$v $(grep -E 'Summary \[' pass.log | tail -1)" | tee -a results.txt
+          done
+          cat results.txt
