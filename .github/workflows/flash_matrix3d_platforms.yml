@@ -1,64 +1,53 @@
-name: Flash Player probe (experiment)
+name: Flash Matrix3D platforms (experiment)
 
-# Runs committed test SWFs in the Flash Player 32.0.0.465 projector content
-# debugger on several runner OSes and uploads the trace logs. It doesn't
-# build Ruffle. The player is downloaded from Adobe inside the job and is
-# never uploaded as an artifact.
+# Runs the SWFs in ci-swfs/ in the Flash Player 32.0.0.465 projector content
+# debugger on several runner OSes and uploads the trace logs. The player is
+# downloaded from Adobe inside the job and is never uploaded as an artifact.
+# Each ci-swfs/<test>/lines holds the expected minimum trace line count; the
+# player is killed once the log reaches it and has been idle for 2 s, or after
+# MAX_SECONDS.
 
-# workflow_dispatch only works once the file is on the default branch, so
-# the experiment branch also triggers on push (using the defaults below).
 on:
   push:
-    branches: [ci-flash-matrix-exp]
-  workflow_dispatch:
-    inputs:
-      tests:
-        description: Test directories under tests/tests/swfs (space separated)
-        default: avm1/math_swf8 from_gnash/actionscript.all/Math-v8
-      max_seconds:
-        description: Kill the player after this many seconds
-        default: "20"
+    branches: [ci-flash-matrix3d-platforms]
 
 permissions:
   contents: read
 
 env:
   FP_BASE: https://fpdownload.macromedia.com/pub/flashplayer/updaters/32
-  TESTS: ${{ inputs.tests || 'avm1/math_swf8 from_gnash/actionscript.all/Math-v8' }}
-  MAX_SECONDS: ${{ inputs.max_seconds || '20' }}
+  MAX_SECONDS: "60"
 
 jobs:
-  probe:
-    name: ${{ matrix.name }}
+  flash:
+    name: flash ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64, os: ubuntu-24.04, kind: linux }
-          - { name: windows-x64, os: windows-2025, kind: windows }
-          - { name: windows-arm64, os: windows-11-arm, kind: windows }
-          - { name: macos-x64, os: macos-15-intel, kind: macos }
-          - { name: macos-arm64, os: macos-15, kind: macos }
+          - { name: linux_x86_64, os: ubuntu-24.04, kind: linux }
+          - { name: windows_x86_64, os: windows-2025, kind: windows }
+          - { name: windows_aarch64, os: windows-11-arm, kind: windows }
+          - { name: macos_x86_64, os: macos-15-intel, kind: macos }
+          - { name: macos_aarch64, os: macos-15, kind: macos }
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tests/tests/swfs
+          sparse-checkout: ci-swfs
 
       - name: Runner info
         shell: bash
         run: |
           uname -a || true
           echo "RUNNER_ARCH=$RUNNER_ARCH"
-          date -u
 
-      # ---------- Linux ----------
       - name: Install player (Linux)
         if: matrix.kind == 'linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq xvfb libgtk2.0-0t64 libnss3 libgl1 libxcursor1
+          sudo apt-get install -yq xvfb libgtk2.0-0t64 libnss3 libgl1 libxcursor1 libgl1-mesa-dri libglu1-mesa
           mkdir -p "$RUNNER_TEMP/fp" && cd "$RUNNER_TEMP/fp"
           curl -fsSLO "$FP_BASE/flash_player_sa_linux_debug.x86_64.tar.gz"
           echo "3d5e049ca8c01e2e64c31705f18959df  flash_player_sa_linux_debug.x86_64.tar.gz" | md5sum -c
@@ -69,19 +58,33 @@ jobs:
         if: matrix.kind == 'linux'
         run: |
           mkdir -p out
-          for t in $TESTS; do
-            n=$(echo "$t" | tr / _)
+          Xvfb :91 -screen 0 1024x768x24 -nolisten tcp & XP=$!
+          run_one() {
+            HOME=$H LC_ALL=C VDPAU_DRIVER=none LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:91 "$FP_EXE" "$PWD/ci-swfs/$t/test.swf" >> "out/$t.stderr" 2>&1 & P=$!
+            i=0; idle=0; last=-1
+            while [ $i -lt $(( MAX_SECONDS * 4 )) ]; do
+              sleep 0.25; i=$((i+1))
+              c=$(cat "$LOG" 2>/dev/null | wc -l)
+              if [ "$c" = "$last" ]; then idle=$((idle+1)); else idle=0; last=$c; fi
+              [ "$c" -ge "$want" ] && [ $idle -ge 8 ] && break
+            done
+            kill $P || true; wait $P || true
+          }
+          for t in $(ls ci-swfs); do
+            want=$(cat ci-swfs/$t/lines)
             H=$(mktemp -d)
             mkdir -p "$H/.macromedia/Flash_Player/Logs"
             printf 'TraceOutputFileEnable=1\nSuppressDebuggerExceptionDialogs=1\n' > "$H/mm.cfg"
-            start=$(date +%s.%N)
-            HOME=$H LC_ALL=C VDPAU_DRIVER=none timeout $MAX_SECONDS \
-              xvfb-run -a "$FP_EXE" "$PWD/tests/tests/swfs/$t/test.swf" || echo "exit $?"
-            echo "$t $(echo "$(date +%s.%N) - $start" | bc)s" >> out/timings.txt
-            cp "$H/.macromedia/Flash_Player/Logs/flashlog.txt" "out/$n.txt" || echo "NO LOG for $t"
+            LOG="$H/.macromedia/Flash_Player/Logs/flashlog.txt"
+            start=$(date +%s)
+            run_one
+            if [ ! -s "$LOG" ]; then echo "$t: empty log, retrying" >> out/timings.txt; run_one; fi
+            echo "$t $(( $(date +%s) - start ))s lines=$(cat "$LOG" 2>/dev/null | wc -l)/$want" >> out/timings.txt
+            cp "$LOG" "out/$t.txt" || echo "NO LOG for $t"
           done
+          kill $XP || true
+          cat out/timings.txt
 
-      # ---------- Windows (x64 native, arm64 via x86 emulation) ----------
       - name: Install player (Windows)
         if: matrix.kind == 'windows'
         shell: pwsh
@@ -101,27 +104,26 @@ jobs:
           "TraceOutputFileEnable=1`r`nSuppressDebuggerExceptionDialogs=1`r`n" |
             Set-Content -NoNewline "$env:USERPROFILE\mm.cfg"
           $log = "$env:APPDATA\Macromedia\Flash Player\Logs\flashlog.txt"
-          foreach ($t in $env:TESTS.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
-            $n = $t.Replace("/", "_")
+          foreach ($t in (Get-ChildItem ci-swfs -Directory).Name) {
+            $want = [int](Get-Content "ci-swfs/$t/lines")
             Remove-Item $log -ErrorAction SilentlyContinue
-            $swf = (Resolve-Path "tests/tests/swfs/$t/test.swf").Path
+            $swf = (Resolve-Path "ci-swfs/$t/test.swf").Path
             $sw = [Diagnostics.Stopwatch]::StartNew()
             $p = Start-Process $env:FP_EXE -ArgumentList "`"$swf`"" -PassThru
-            # Stop once the log has been idle for 2 s, or at the deadline.
-            $last = -1; $idle = 0
+            $last = -1; $idle = 0; $c = 0
             while ($sw.Elapsed.TotalSeconds -lt [double]$env:MAX_SECONDS -and -not $p.HasExited) {
               Start-Sleep -Milliseconds 250
-              $len = if (Test-Path $log) { (Get-Item $log).Length } else { -1 }
-              if ($len -ge 0 -and $len -eq $last) { $idle++ } else { $idle = 0; $last = $len }
-              if ($idle -ge 8) { break }
+              $c = if (Test-Path $log) { @(Get-Content $log).Count } else { 0 }
+              if ($c -eq $last) { $idle++ } else { $idle = 0; $last = $c }
+              if ($c -ge $want -and $idle -ge 8) { break }
             }
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-            "$t $($sw.Elapsed.TotalSeconds)s exited=$($p.HasExited)" | Add-Content out/timings.txt
-            if (Test-Path $log) { Copy-Item $log "out/$n.txt" } else { "NO LOG for $t" }
+            Start-Sleep -Milliseconds 500
+            "$t $($sw.Elapsed.TotalSeconds)s lines=$c/$want" | Add-Content out/timings.txt
+            if (Test-Path $log) { Copy-Item $log "out/$t.txt" } else { "NO LOG for $t" }
           }
-          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Out-String | Add-Content out/timings.txt
+          Get-Content out/timings.txt
 
-      # ---------- macOS (x64 player; Rosetta 2 on arm64) ----------
       - name: Install player (macOS)
         if: matrix.kind == 'macos'
         run: |
@@ -132,46 +134,42 @@ jobs:
           curl -fsSLO "$FP_BASE/flashplayer_32_sa_debug.dmg"
           [ "$(md5 -q flashplayer_32_sa_debug.dmg)" = 11c370af028a3f249e26a7e5ce06912e ]
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/fp/mnt" flashplayer_32_sa_debug.dmg
-          ls -la mnt
           APP=$(find mnt -maxdepth 1 -name '*.app' | head -n1)
           cp -R "$APP" "$RUNNER_TEMP/fp/"
           APP="$RUNNER_TEMP/fp/$(basename "$APP")"
           xattr -dr com.apple.quarantine "$APP" || true
-          ls -la "$APP/Contents/MacOS"
-          file "$APP/Contents/MacOS/"*
           echo "FP_EXE=$(find "$APP/Contents/MacOS" -type f -perm -u+x | head -n1)" >> "$GITHUB_ENV"
 
       - name: Run tests (macOS)
         if: matrix.kind == 'macos'
         run: |
           mkdir -p out
-          # CONTRIBUTING.md documents the system-wide location; also write ~/mm.cfg.
           sudo mkdir -p "/Library/Application Support/Macromedia"
           printf 'TraceOutputFileEnable=1\nSuppressDebuggerExceptionDialogs=1\n' |
             sudo tee "/Library/Application Support/Macromedia/mm.cfg" > ~/mm.cfg
           LOG="$HOME/Library/Preferences/Macromedia/Flash Player/Logs/flashlog.txt"
-          for t in $TESTS; do
-            n=$(echo "$t" | tr / _)
+          for t in $(ls ci-swfs); do
+            want=$(cat ci-swfs/$t/lines)
             rm -f "$LOG"
             start=$(date +%s)
-            "$FP_EXE" "$PWD/tests/tests/swfs/$t/test.swf" & P=$!
-            last=-1; idle=0; i=0
-            while [ $i -lt $(( $MAX_SECONDS * 4 )) ] && kill -0 $P 2>/dev/null; do
+            "$FP_EXE" "$PWD/ci-swfs/$t/test.swf" & P=$!
+            i=0; idle=0; last=-1; c=0
+            while [ $i -lt $(( MAX_SECONDS * 4 )) ] && kill -0 $P 2>/dev/null; do
               sleep 0.25; i=$((i+1))
-              len=$(stat -f %z "$LOG" 2>/dev/null || echo -1)
-              if [ "$len" != -1 ] && [ "$len" = "$last" ]; then idle=$((idle+1)); else idle=0; last=$len; fi
-              [ $idle -ge 8 ] && break
+              c=$(cat "$LOG" 2>/dev/null | wc -l | tr -d ' ')
+              if [ "$c" = "$last" ]; then idle=$((idle+1)); else idle=0; last=$c; fi
+              [ "$c" -ge "$want" ] && [ $idle -ge 8 ] && break
             done
-            kill $P 2>/dev/null || true
-            echo "$t $(( $(date +%s) - start ))s" >> out/timings.txt
-            cp "$LOG" "out/$n.txt" || echo "NO LOG for $t"
+            kill $P 2>/dev/null || true; sleep 0.5
+            echo "$t $(( $(date +%s) - start ))s lines=$c/$want" >> out/timings.txt
+            cp "$LOG" "out/$t.txt" || echo "NO LOG for $t"
           done
-          screencapture -x out/screen.png || true
+          cat out/timings.txt
 
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: flash-output-${{ matrix.name }}
+          name: flash-${{ matrix.name }}
           path: out/
           if-no-files-found: warn
