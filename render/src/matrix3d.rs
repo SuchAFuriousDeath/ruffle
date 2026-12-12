@@ -137,6 +137,16 @@ impl MathPlatform {
         Some(translation.multiply(&rotation.multiply(&scale)))
     }
 
+    /// The matrix of a rotation by `radians` around `axis`, like
+    /// `Matrix3D.appendRotation` and `prependRotation` (without a pivot
+    /// point) in Flash Player for this platform.
+    pub fn rotation_matrix(self, radians: f64, axis: [f64; 3]) -> Matrix3D {
+        let [x, y, z] = axis.map(|f| f as f32);
+        let [x, y, z, _] = self.normalize_axis([x, y, z, 0.0]);
+
+        self.axis_angle_matrix(radians, [x, y, z])
+    }
+
     /// The rotation as a quaternion `[x, y, z, w]`, calculated at f32
     /// precision to match Flash Player's results.
     fn quaternion(self, axes: [[f32; 3]; 3]) -> [f32; 4] {
