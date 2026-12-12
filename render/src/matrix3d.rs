@@ -178,13 +178,14 @@ impl MathPlatform {
     }
 
     /// The rotation as an axis and an angle in radians `[x, y, z, angle]`,
-    /// calculated at f64 precision from [`MathPlatform::quaternion`].
+    /// calculated at f64 precision from [`MathPlatform::quaternion`], with the
+    /// `libm` crate so that the results don't depend on the host.
     fn axis_angle(self, axes: [[f32; 3]; 3]) -> [f64; 4] {
         let [x, y, z, w] = self.quaternion(axes).map(f64::from);
-        let half_angle = w.acos();
+        let half_angle = libm::acos(w);
         // Flash Player's results match dividing by the sine of the half
         // angle, not by `sqrt(1 - w * w)`, which differ when w is -1.
-        let sin = half_angle.sin();
+        let sin = libm::sin(half_angle);
 
         if sin == 0.0 {
             [0.0, 0.0, 0.0, 2.0 * half_angle]
@@ -194,18 +195,28 @@ impl MathPlatform {
     }
 
     /// The rotation as Euler angles in radians, i.e. the rotation around the
-    /// X axis, then the Y axis, then the Z axis.
+    /// X axis, then the Y axis, then the Z axis, calculated with the `libm`
+    /// crate so that the results don't depend on the host.
     fn euler_angles(self, axes: [[f32; 3]; 3]) -> [f64; 3] {
         let [[m0, m1, m2], [m4, m5, m6], [_, _, m10]] = axes;
         let [m0, m1, m2, m4, m5, m6, m10] = [m0, m1, m2, m4, m5, m6, m10].map(f64::from);
-        let rotation_y = (-m2).asin();
+        let rotation_y = libm::asin(-m2);
 
         // When m2 is NaN or outside [-1, 1].
         if rotation_y.is_nan() {
-            [m4.atan2(m5), rotation_y, 0.0]
+            [libm::atan2(m4, m5), rotation_y, 0.0]
         } else {
-            [m6.atan2(m10), rotation_y, m1.atan2(m0)]
+            [libm::atan2(m6, m10), rotation_y, libm::atan2(m1, m0)]
         }
+    }
+
+    /// The sine and cosine of an angle in radians.
+    ///
+    /// Flash Player for Linux and macOS's results match glibc's f64
+    /// functions (here those of the `libm` crate, so that the results don't
+    /// depend on the host).
+    fn sin_cos(self, radians: f64) -> (f64, f64) {
+        (libm::sin(radians), libm::cos(radians))
     }
 
     /// The rotation matrix of Euler angles in radians, i.e. a rotation around
@@ -216,7 +227,7 @@ impl MathPlatform {
     /// rounded to f32.
     fn euler_angles_matrix(self, angles: [f32; 3]) -> Matrix3D {
         let [(sx, cx), (sy, cy), (sz, cz)] = angles.map(|angle| {
-            let (sin, cos) = f64::from(angle).sin_cos();
+            let (sin, cos) = self.sin_cos(angle.into());
 
             (sin as f32, cos as f32)
         });
@@ -282,7 +293,7 @@ impl MathPlatform {
         let [x, y, z] = axis;
         let [xx, yy, zz, xy, xz, yz] = [x * x, y * y, z * z, x * y, x * z, y * z].map(f64::from);
         let [x, y, z] = axis.map(f64::from);
-        let (sin, cos) = radians.sin_cos();
+        let (sin, cos) = self.sin_cos(radians);
         let t = 1.0 - cos;
 
         #[rustfmt::skip]

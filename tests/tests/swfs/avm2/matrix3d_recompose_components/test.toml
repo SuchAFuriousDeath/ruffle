@@ -7,12 +7,12 @@ class = "Test"
 scripts = ["Test.as"]
 swf_version = 15
 
+# Flash Player for Linux and macOS's results, which Ruffle matches on every
+# host.
 [subtests.flash_unix]
-filter = 'any(os = "linux", os = "macos")'
 output_path = "output.unix.txt"
 
 [subtests.flash_windows]
-filter = 'os = "windows"'
 output_path = "output.windows.txt"
 # Ruffle doesn't match Flash Player for Windows here.
 known_failure = true

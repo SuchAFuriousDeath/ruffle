@@ -5014,6 +5014,7 @@ dependencies = [
  "h263-rs-yuv",
  "indexmap",
  "jxr",
+ "libm",
  "lyon",
  "lyon_geom",
  "naga-agal",

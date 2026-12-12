@@ -37,6 +37,7 @@ naga-agal = { path = "naga-agal" }
 jxr = { workspace = true, optional = true }
 zune-jpeg = "0.5.15"
 guillotiere = "0.7.0"
+libm = "0.2.16"
 
 # This crate has a `compile_error!` on apple platforms
 [target.'cfg(not(target_vendor = "apple"))'.dependencies.renderdoc]
