@@ -10,11 +10,9 @@ swf_version = 15
 [subtests.flash_unix]
 filter = 'any(os = "linux", os = "macos")'
 output_path = "output.unix.txt"
-known_failure = true
 
 [subtests.flash_windows]
 filter = 'os = "windows"'
 output_path = "output.windows.txt"
 # Ruffle doesn't emulate the math of Flash Player for Windows.
-# Ruffle's old results differ between Windows x64 and arm64.
-known_failure.ruffle_check = false
+known_failure = true
