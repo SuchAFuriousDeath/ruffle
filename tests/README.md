@@ -114,9 +114,9 @@ runtime = "AIR"
 version = 32
 
 # The platform whose floating-point results to match where Flash Player's
-# differ between platforms: "unix" (Linux and macOS). Falls back to "unix",
-# whichever platform the tests run on.
-math_platform = "unix"
+# differ between platforms: "unix" (Linux and macOS) or "windows". Falls back
+# to "unix", whichever platform the tests run on.
+math_platform = "windows"
 
 # The value of the `allowNetworking` parameter: "all", "internal", or "none".
 # Defaults to "all".

@@ -2713,7 +2713,7 @@ impl PlayerBuilder {
             player_version: None,
             player_runtime: PlayerRuntime::default(),
             player_mode: PlayerMode::default(),
-            math_platform: MathPlatform::Unix,
+            math_platform: MathPlatform::Windows,
             tick_mode: TickMode::Scheduling,
             quality: StageQuality::High,
             page_url: None,
@@ -2918,7 +2918,7 @@ impl PlayerBuilder {
     }
 
     /// Configures the platform whose floating-point results to match where
-    /// they differ between platforms (default is `MathPlatform::Unix`).
+    /// they differ between platforms (default is `MathPlatform::Windows`).
     pub fn with_math_platform(mut self, platform: MathPlatform) -> Self {
         self.math_platform = platform;
         self
