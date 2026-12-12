@@ -113,6 +113,11 @@ runtime = "AIR"
 # The version of the player to emulate. If not set, it uses the newest one ruffle knows about.
 version = 32
 
+# The platform whose floating-point results to match where Flash Player's
+# differ between platforms: "unix" (Linux and macOS) or "windows". Defaults to
+# "unix", whichever platform the tests run on.
+math_platform = "windows"
+
 # The value of the `allowNetworking` parameter: "all", "internal", or "none".
 # Defaults to "all".
 allow_networking = "all"

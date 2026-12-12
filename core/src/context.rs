@@ -51,6 +51,7 @@ use gc_arena::{Collect, Mutation};
 use ruffle_render::backend::{BitmapCacheEntry, RenderBackend};
 use ruffle_render::commands::{CommandHandler, CommandList};
 use ruffle_render::matrix::Matrix;
+use ruffle_render::matrix3d::MathPlatform;
 use ruffle_render::transform::TransformStack;
 use ruffle_video::backend::VideoBackend;
 use std::collections::{HashMap, VecDeque};
@@ -91,6 +92,9 @@ pub struct UpdateContext<'gc> {
     pub player_version: u8,
 
     pub player_mode: PlayerMode,
+
+    /// The platform whose floating-point results we're matching.
+    pub math: MathPlatform,
 
     /// The value of the `allowNetworking` parameter.
     pub allow_networking: NetworkingAccessMode,

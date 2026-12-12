@@ -5,6 +5,7 @@ use ruffle_core::config::NetworkingAccessMode;
 use ruffle_core::tag_utils::SwfMovieData;
 use ruffle_core::{PlayerBuilder, PlayerMode, PlayerRuntime};
 use ruffle_render::backend::{RenderBackend, ViewportDimensions};
+use ruffle_render::matrix3d::MathPlatform;
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ pub struct PlayerOptions {
     runtime: PlayerRuntime,
     version: Option<u8>,
     mode: Option<PlayerMode>,
+    math_platform: Option<MathPlatform>,
     allow_networking: Option<NetworkingAccessMode>,
     with_default_font: bool,
     device_font_renderer: FontRendererKind,
@@ -44,6 +46,9 @@ impl PlayerOptions {
             .with_allow_networking(self.allow_networking.unwrap_or(NetworkingAccessMode::All))
             // Assume flashplayerdebugger is used in tests
             .with_player_mode(self.mode.unwrap_or(PlayerMode::Debug))
+            // Expected outputs come from Flash Player for Linux unless a test
+            // says otherwise, whichever platform the tests run on.
+            .with_math_platform(self.math_platform.unwrap_or(MathPlatform::Unix))
             .with_default_font(self.with_default_font);
 
         if self.with_video {
