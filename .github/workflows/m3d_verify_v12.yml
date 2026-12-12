@@ -1,0 +1,48 @@
+name: M3D verify + record v12
+on:
+  push:
+    branches: [ci-m3d-verify-v12]
+jobs:
+  record:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, macos-26, ubuntu-24.04-arm, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Verify and record every commit
+        shell: bash
+        run: |
+          OUT=$RUNNER_TEMP/out; mkdir -p $OUT
+          i=0
+          for sha in 518aa11a29e3c063a9b886fc5cddcf8e19729444 264a4fad93bb509892e51164ad448e2349703958 d6675ba580d0b73d04821b966c2c59d7e9da24d8 0333dd131372d67ab9493602be6bbc93e0adb962 42bd3bf408a3a22b5a580df2226ebf0d73d6075a 5c546747077c556e44cb506f8bcdba8c48b05054 5a4f42d0d3f2ace6f086d327eee99c7df4b3a04e 352844c292d9cc022a09378b2e7aba32a8b71f72 3727aaff925e0d852b37cf0f5ad68d030f73b855 5f45b2c4d26fdd0d6755364afc876beac6ab5868 ; do
+            i=$((i+1)); n=$i-${sha:0:10}; mkdir -p $OUT/$n
+            git checkout -q -f $sha && git clean -fdq tests
+            if cargo nextest run -p tests --no-fail-fast -E 'test(/matrix3d_/)' > $OUT/$n/verify.log 2>&1; then v=PASS; else v=FAIL; fi
+            echo "$n verify $v" >> $OUT/summary.txt
+            grep -E '^\s+FAIL' $OUT/$n/verify.log >> $OUT/summary.txt || true
+            find tests/tests/swfs -path '*matrix3d_*' -name '*.ruffle.txt' -delete
+            cargo nextest run -p tests --no-fail-fast -E 'test(/matrix3d_/)' > $OUT/$n/record.log 2>&1 || true
+            if cargo nextest run -p tests --no-fail-fast -E 'test(/matrix3d_/)' >> $OUT/$n/record.log 2>&1; then r=PASS; else r=FAIL; fi
+            echo "$n record-second-run $r" >> $OUT/summary.txt
+            (cd tests/tests/swfs && find . -path '*matrix3d_*' -name '*.ruffle.txt' | while read f; do mkdir -p "$OUT/$n/files/$(dirname "$f")"; cp "$f" "$OUT/$n/files/$f"; done)
+          done
+          cat $OUT/summary.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: m3d_verify_v12_${{ matrix.os }}
+          path: ${{ runner.temp }}/out
