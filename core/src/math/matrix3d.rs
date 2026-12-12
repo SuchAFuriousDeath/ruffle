@@ -1,4 +1,5 @@
 use super::MathPlatform;
+use super::x87;
 use ruffle_macros::Avm2Enum;
 use ruffle_render::matrix3d::Matrix3D;
 use std::iter::zip;
@@ -274,9 +275,23 @@ impl MathPlatform {
     /// The sine and cosine of an angle in radians.
     ///
     /// Flash Player for Linux and macOS's results match those of the `libm`
-    /// crate after rounding to f32, in all tested cases.
+    /// crate after rounding to f32, in all tested cases. Flash Player for
+    /// Windows' results match the x87 `FSIN` and `FCOS` instructions, which
+    /// differ for large angles and close to multiples of pi/2, and return NaN
+    /// from 2^63 on.
     fn sin_cos(self, radians: f64) -> (f64, f64) {
-        (libm::sin(radians), libm::cos(radians))
+        match self {
+            Self::Unix => (libm::sin(radians), libm::cos(radians)),
+            Self::Windows => x87::sin_cos(radians),
+        }
+    }
+
+    /// The product of two f32 values, rounded to f32 on Unix.
+    fn product(self, a: f32, b: f32) -> f64 {
+        match self {
+            Self::Unix => (a * b).into(),
+            Self::Windows => f64::from(a) * f64::from(b),
+        }
     }
 
     /// The rotation matrix of Euler angles in radians, i.e. a rotation around
@@ -308,20 +323,31 @@ impl MathPlatform {
     /// The rotation matrix of a quaternion `[x, y, z, w]`, or `None` if it
     /// isn't a unit one (or isn't finite).
     ///
-    /// Flash Player's results match calculating it at f32 precision.
+    /// Flash Player's results match calculating it at f32 precision, except
+    /// that on Windows, the squared length is calculated at f64 precision
+    /// and rounded once, and so are the diagonal cells, from the f32 squares.
     fn quaternion_matrix(self, quaternion: [f32; 4]) -> Option<Matrix3D> {
         let [x, y, z, w] = quaternion;
-        let length_squared = w * w + x * x + y * y + z * z;
+        let length_squared = self.dot(&[w, x, y, z], &[w, x, y, z]);
 
         if !(0.99999..=1.00001).contains(&length_squared) {
             return None;
         }
 
+        let diagonal = |a: f32, b: f32| {
+            let [aa, bb] = [a * a, b * b];
+
+            match self {
+                Self::Unix => 1.0 - 2.0 * (aa + bb),
+                Self::Windows => (1.0 - 2.0 * (f64::from(aa) + f64::from(bb))) as f32,
+            }
+        };
+
         #[rustfmt::skip]
         let raw_data = [
-            1.0 - 2.0 * (y * y + z * z), 2.0 * x * y + 2.0 * w * z, 2.0 * x * z - 2.0 * w * y, 0.0,
-            2.0 * x * y - 2.0 * w * z, 1.0 - 2.0 * (x * x + z * z), 2.0 * y * z + 2.0 * w * x, 0.0,
-            2.0 * x * z + 2.0 * w * y, 2.0 * y * z - 2.0 * w * x, 1.0 - 2.0 * (x * x + y * y), 0.0,
+            diagonal(y, z), 2.0 * x * y + 2.0 * w * z, 2.0 * x * z - 2.0 * w * y, 0.0,
+            2.0 * x * y - 2.0 * w * z, diagonal(x, z), 2.0 * y * z + 2.0 * w * x, 0.0,
+            2.0 * x * z + 2.0 * w * y, 2.0 * y * z - 2.0 * w * x, diagonal(x, y), 0.0,
             0.0, 0.0, 0.0, 1.0,
         ];
 
@@ -329,11 +355,11 @@ impl MathPlatform {
     }
 
     /// Normalizes the X, Y and Z components of a rotation axis: at f32
-    /// precision, with the inverse length calculated at f64 precision. The W
-    /// component (the angle in `recompose`) is scaled along.
+    /// precision, apart from the squared length on Windows, and with the
+    /// inverse length calculated at f64 precision. The W component (the angle
+    /// in `recompose`) is scaled along.
     fn normalize_axis(self, axis: [f32; 4]) -> [f32; 4] {
-        let [x, y, z, _] = axis;
-        let length_squared = x * x + y * y + z * z;
+        let length_squared = self.dot(&axis[..3], &axis[..3]);
 
         if length_squared == 0.0 {
             return axis;
@@ -347,11 +373,12 @@ impl MathPlatform {
     /// The matrix of a rotation by `radians` around a normalized `axis`.
     ///
     /// Flash Player's results match calculating it at f64 precision, apart
-    /// from the products of the axis components, which are calculated at f32
-    /// precision.
+    /// from the products of the axis components on Unix, which are
+    /// calculated at f32 precision.
     fn axis_angle_matrix(self, radians: f64, axis: [f32; 3]) -> Matrix3D {
         let [x, y, z] = axis;
-        let [xx, yy, zz, xy, xz, yz] = [x * x, y * y, z * z, x * y, x * z, y * z].map(f64::from);
+        let [xx, yy, zz, xy, xz, yz] =
+            [(x, x), (y, y), (z, z), (x, y), (x, z), (y, z)].map(|(a, b)| self.product(a, b));
         let [x, y, z] = axis.map(f64::from);
         let (sin, cos) = self.sin_cos(radians);
         let t = 1.0 - cos;
