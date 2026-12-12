@@ -10,12 +10,20 @@ pub(crate) use matrix3d::Orientation3D;
 pub enum MathPlatform {
     /// Flash Player for Linux and macOS.
     Unix,
+
+    /// Flash Player for Windows, as measured on x64. Its results match doing
+    /// some of the f32 calculations of Flash Player for Unix at f64
+    /// precision.
+    Windows,
 }
 
 impl MathPlatform {
-    /// The platform whose results Ruffle matches by default. So far, only
-    /// Flash Player for Unix is matched.
+    /// The platform Ruffle was built for: Windows for Windows builds, and
+    /// Unix for all others, including the web build.
     pub fn target() -> Self {
-        Self::Unix
+        cfg_select! {
+            target_os = "windows" => Self::Windows,
+            _ => Self::Unix,
+        }
     }
 }
