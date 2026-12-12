@@ -106,6 +106,37 @@ impl MathPlatform {
         ]
     }
 
+    /// Builds a matrix from its translation, rotation and scale components,
+    /// as read from the `Vector3D`s passed to `Matrix3D.recompose`, like
+    /// `recompose` in Flash Player for this platform. Returns `None` for
+    /// quaternions that aren't unit ones (or aren't finite).
+    pub fn recompose_matrix(
+        self,
+        components: [[f64; 4]; 3],
+        orientation: Orientation3D,
+    ) -> Option<Matrix3D> {
+        let [translation, rotation, scale] = components.map(|v| v.map(|f| f as f32));
+        let [x, y, z, _] = rotation;
+        let rotation = match orientation {
+            Orientation3D::EulerAngles => self.euler_angles_matrix([x, y, z]),
+            Orientation3D::Quaternion => self.quaternion_matrix(rotation)?,
+            Orientation3D::AxisAngle => {
+                // Like in Flash Player, the angle is scaled along with the axis.
+                let [x, y, z, angle] = self.normalize_axis(rotation);
+
+                self.axis_angle_matrix(angle.into(), [x, y, z])
+            }
+        };
+        let [translation_x, translation_y, translation_z, _] = translation;
+        let [scale_x, scale_y, scale_z, _] = scale;
+        let translation = Matrix3D::translate(translation_x, translation_y, translation_z);
+        let scale = Matrix3D::scale(scale_x, scale_y, scale_z);
+
+        // The order of operations is observable when some of the components
+        // aren't finite.
+        Some(translation.multiply(&rotation.multiply(&scale)))
+    }
+
     /// The rotation as a quaternion `[x, y, z, w]`, calculated at f32
     /// precision to match Flash Player's results.
     fn quaternion(self, axes: [[f32; 3]; 3]) -> [f32; 4] {
@@ -164,6 +195,96 @@ impl MathPlatform {
             [m4.atan2(m5), rotation_y, 0.0]
         } else {
             [m6.atan2(m10), rotation_y, m1.atan2(m0)]
+        }
+    }
+
+    /// The rotation matrix of Euler angles in radians, i.e. a rotation around
+    /// the X axis, then the Y axis, then the Z axis.
+    ///
+    /// Flash Player's results match calculating it at f32 precision, apart
+    /// from the sines and cosines, which are calculated at f64 precision and
+    /// rounded to f32.
+    fn euler_angles_matrix(self, angles: [f32; 3]) -> Matrix3D {
+        let [(sx, cx), (sy, cy), (sz, cz)] = angles.map(|angle| {
+            let (sin, cos) = f64::from(angle).sin_cos();
+
+            (sin as f32, cos as f32)
+        });
+        let sy_cz = sy * cz;
+        let sy_sz = sy * sz;
+
+        #[rustfmt::skip]
+        let raw_data = [
+            cy * cz, cy * sz, -sy, 0.0,
+            sx * sy_cz - cx * sz, sx * sy_sz + cx * cz, sx * cy, 0.0,
+            cx * sy_cz + sx * sz, cx * sy_sz - sx * cz, cx * cy, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ];
+
+        Matrix3D { raw_data }
+    }
+
+    /// The rotation matrix of a quaternion `[x, y, z, w]`, or `None` if it
+    /// isn't a unit one (or isn't finite).
+    ///
+    /// Flash Player's results match calculating it at f32 precision.
+    fn quaternion_matrix(self, quaternion: [f32; 4]) -> Option<Matrix3D> {
+        let [x, y, z, w] = quaternion;
+        let length_squared = w * w + x * x + y * y + z * z;
+
+        if !(0.99999..=1.00001).contains(&length_squared) {
+            return None;
+        }
+
+        #[rustfmt::skip]
+        let raw_data = [
+            1.0 - 2.0 * (y * y + z * z), 2.0 * x * y + 2.0 * w * z, 2.0 * x * z - 2.0 * w * y, 0.0,
+            2.0 * x * y - 2.0 * w * z, 1.0 - 2.0 * (x * x + z * z), 2.0 * y * z + 2.0 * w * x, 0.0,
+            2.0 * x * z + 2.0 * w * y, 2.0 * y * z - 2.0 * w * x, 1.0 - 2.0 * (x * x + y * y), 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ];
+
+        Some(Matrix3D { raw_data })
+    }
+
+    /// Normalizes the X, Y and Z components of a rotation axis: at f32
+    /// precision, with the inverse length calculated at f64 precision. The W
+    /// component (the angle in `recompose`) is scaled along.
+    fn normalize_axis(self, axis: [f32; 4]) -> [f32; 4] {
+        let [x, y, z, _] = axis;
+        let length_squared = x * x + y * y + z * z;
+
+        if length_squared == 0.0 {
+            return axis;
+        }
+
+        let inverse_length = (1.0 / f64::from(length_squared).sqrt()) as f32;
+
+        axis.map(|c| c * inverse_length)
+    }
+
+    /// The matrix of a rotation by `radians` around a normalized `axis`.
+    ///
+    /// Flash Player's results match calculating it at f64 precision, apart
+    /// from the products of the axis components, which are calculated at f32
+    /// precision.
+    fn axis_angle_matrix(self, radians: f64, axis: [f32; 3]) -> Matrix3D {
+        let [x, y, z] = axis;
+        let [xx, yy, zz, xy, xz, yz] = [x * x, y * y, z * z, x * y, x * z, y * z].map(f64::from);
+        let [x, y, z] = axis.map(f64::from);
+        let (sin, cos) = radians.sin_cos();
+        let t = 1.0 - cos;
+
+        #[rustfmt::skip]
+        let raw_data = [
+            xx * t + cos, xy * t + z * sin, xz * t - y * sin, 0.0,
+            xy * t - z * sin, yy * t + cos, yz * t + x * sin, 0.0,
+            xz * t + y * sin, yz * t - x * sin, zz * t + cos, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ];
+
+        Matrix3D {
+            raw_data: raw_data.map(|f| f as f32),
         }
     }
 }

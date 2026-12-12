@@ -5,7 +5,6 @@ use crate::avm2::object::{Matrix3DObject, VectorObject};
 use crate::avm2::parameters::ParametersExt;
 use crate::avm2::vector::VectorStorage;
 use crate::avm2::{Activation, Avm2StrRepresentable as _, Error, Object, TObject as _, Value};
-use crate::avm2_stub_method;
 use num_traits::Zero;
 use ruffle_macros::Avm2Enum;
 use ruffle_render::matrix3d::{self, Matrix3D};
@@ -697,8 +696,6 @@ pub fn invert<'gc>(
 }
 
 /// Implements `Matrix3D.recompose`.
-///
-/// Based on OpenFL: https://github.com/openfl/openfl/blob/971a4c9e43b5472fd84d73920a2b7c1b3d8d9257/src/openfl/geom/Matrix3D.hx#L1437
 pub fn recompose<'gc>(
     activation: &mut Activation<'_, 'gc>,
     this: Value<'gc>,
@@ -714,17 +711,6 @@ pub fn recompose<'gc>(
         return Err(make_error_2187(activation, orientation));
     };
 
-    if orientation == Orientation3D::Quaternion {
-        // Flash rejects quaternions that aren't unit ones with an
-        // ArgumentError, which we don't reproduce yet.
-        avm2_stub_method!(
-            activation,
-            "flash.geom.Matrix3D",
-            "recompose",
-            "Orientation3D.QUATERNION"
-        );
-    }
-
     // A null component makes 'recompose' fail, leaving the matrix untouched.
     let (Some(translation), Some(rotation), Some(scale)) = (
         read_vector3d_value(components.get_optional(0)),
@@ -734,63 +720,15 @@ pub fn recompose<'gc>(
         return Ok(false.into());
     };
 
-    let [translation_x, translation_y, translation_z, _] = translation.map(|f| f as f32);
-    let [rotation_x, rotation_y, rotation_z, rotation_w] = rotation;
-    let [scale_x, scale_y, scale_z, _] = scale.map(|f| f as f32);
-
-    let mut rotation_matrix = [0.0; 16];
-    match orientation {
-        Orientation3D::EulerAngles => {
-            let cx = rotation_x.cos();
-            let cy = rotation_y.cos();
-            let cz = rotation_z.cos();
-            let sx = rotation_x.sin();
-            let sy = rotation_y.sin();
-            let sz = rotation_z.sin();
-
-            rotation_matrix[0] = cy * cz;
-            rotation_matrix[1] = cy * sz;
-            rotation_matrix[2] = -sy;
-            rotation_matrix[4] = sx * sy * cz - cx * sz;
-            rotation_matrix[5] = sx * sy * sz + cx * cz;
-            rotation_matrix[6] = sx * cy;
-            rotation_matrix[8] = cx * sy * cz + sx * sz;
-            rotation_matrix[9] = cx * sy * sz - sx * cz;
-            rotation_matrix[10] = cx * cy;
-        }
-
-        Orientation3D::AxisAngle | Orientation3D::Quaternion => {
-            let (mut x, mut y, mut z, mut w) = (rotation_x, rotation_y, rotation_z, rotation_w);
-
-            if orientation == Orientation3D::AxisAngle {
-                x *= (w / 2.0).sin();
-                y *= (w / 2.0).sin();
-                z *= (w / 2.0).sin();
-                w = (w / 2.0).cos();
-            }
-
-            rotation_matrix[0] = 1.0 - 2.0 * y * y - 2.0 * z * z;
-            rotation_matrix[1] = 2.0 * x * y + 2.0 * w * z;
-            rotation_matrix[2] = 2.0 * x * z - 2.0 * w * y;
-            rotation_matrix[4] = 2.0 * x * y - 2.0 * w * z;
-            rotation_matrix[5] = 1.0 - 2.0 * x * x - 2.0 * z * z;
-            rotation_matrix[6] = 2.0 * y * z + 2.0 * w * x;
-            rotation_matrix[8] = 2.0 * x * z + 2.0 * w * y;
-            rotation_matrix[9] = 2.0 * y * z - 2.0 * w * x;
-            rotation_matrix[10] = 1.0 - 2.0 * x * x - 2.0 * y * y;
-        }
-    }
-    rotation_matrix[15] = 1.0;
-
-    let translation = Matrix3D::translate(translation_x, translation_y, translation_z);
-    let rotation = Matrix3D {
-        raw_data: rotation_matrix.map(|f| f as f32),
+    // Quaternions that aren't unit ones (or aren't finite) are rejected,
+    // leaving the matrix untouched.
+    let Some(result) = activation
+        .context
+        .math
+        .recompose_matrix([translation, rotation, scale], orientation.into())
+    else {
+        return Err(make_error_2004(activation, Error2004Type::ArgumentError));
     };
-    let scale = Matrix3D::scale(scale_x, scale_y, scale_z);
-
-    // The order of operations is observable when some of the components are not
-    // finite.
-    let result = translation.multiply(&rotation.multiply(&scale));
     this.replace_matrix(result);
 
     Ok(true.into())
