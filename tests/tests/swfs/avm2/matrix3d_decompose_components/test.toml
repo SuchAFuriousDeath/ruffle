@@ -10,8 +10,6 @@ swf_version = 15
 [subtests.flash_unix]
 filter = 'any(os = "linux", os = "macos")'
 output_path = "output.unix.txt"
-# Ruffle's results differ between Linux and macOS here.
-known_failure.ruffle_check = false
 
 [subtests.flash_windows]
 filter = 'os = "windows"'
