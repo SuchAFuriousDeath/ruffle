@@ -49,6 +49,7 @@ use crate::library::Library;
 use crate::limits::ExecutionLimit;
 use crate::loader::{LoadBehavior, LoadManager};
 use crate::local_connection::LocalConnections;
+use crate::math::MathPlatform;
 use crate::net_connection::NetConnections;
 use crate::orphan_manager::OrphanManager;
 use crate::socket::Sockets;
@@ -334,6 +335,9 @@ pub struct Player {
 
     /// Whether we're emulating the release or the debug build.
     player_mode: PlayerMode,
+
+    /// The platform whose floating-point results we're matching.
+    math: MathPlatform,
 
     tick_mode: TickMode,
 
@@ -2301,6 +2305,7 @@ impl Player {
             let mut update_context = UpdateContext {
                 player_version: this.player_version,
                 player_mode: this.player_mode,
+                math: this.math,
                 allow_networking: this.allow_networking,
                 root_swf,
                 library,
@@ -2647,6 +2652,7 @@ pub struct PlayerBuilder {
     player_version: Option<u8>,
     player_runtime: PlayerRuntime,
     player_mode: PlayerMode,
+    math_platform: MathPlatform,
     tick_mode: TickMode,
     quality: StageQuality,
     page_url: Option<String>,
@@ -2707,6 +2713,7 @@ impl PlayerBuilder {
             player_version: None,
             player_runtime: PlayerRuntime::default(),
             player_mode: PlayerMode::default(),
+            math_platform: MathPlatform::Unix,
             tick_mode: TickMode::Scheduling,
             quality: StageQuality::High,
             page_url: None,
@@ -2907,6 +2914,13 @@ impl PlayerBuilder {
     /// Configures the player mode (default is `PlayerMode::Release`)
     pub fn with_player_mode(mut self, mode: PlayerMode) -> Self {
         self.player_mode = mode;
+        self
+    }
+
+    /// Configures the platform whose floating-point results to match where
+    /// they differ between platforms (default is `MathPlatform::Unix`).
+    pub fn with_math_platform(mut self, platform: MathPlatform) -> Self {
+        self.math_platform = platform;
         self
     }
 
@@ -3120,6 +3134,7 @@ impl PlayerBuilder {
                 player_version,
                 player_runtime: self.player_runtime,
                 player_mode: self.player_mode,
+                math: self.math_platform,
                 tick_mode: self.tick_mode,
                 run_state: if self.autoplay {
                     RunState::Playing

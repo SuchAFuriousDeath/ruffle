@@ -30,6 +30,7 @@ use crate::input::InputManager;
 use crate::library::Library;
 use crate::loader::LoadManager;
 use crate::local_connection::LocalConnections;
+use crate::math::MathPlatform;
 use crate::net_connection::NetConnections;
 use crate::orphan_manager::OrphanManager;
 use crate::player::PostFrameCallback;
@@ -91,6 +92,9 @@ pub struct UpdateContext<'gc> {
     pub player_version: u8,
 
     pub player_mode: PlayerMode,
+
+    /// The platform whose floating-point results we're matching.
+    pub math: MathPlatform,
 
     /// The value of the `allowNetworking` parameter.
     pub allow_networking: NetworkingAccessMode,
