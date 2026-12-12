@@ -12,12 +12,16 @@ swf_version = 15
 [subtests.flash_unix]
 output_path = "output.unix.txt"
 
+# Flash Player for Windows' results on x64, which Ruffle matches on every
+# host.
 [subtests.flash_windows_x86_64]
 output_path = "output.windows_x86_64.txt"
-# Ruffle doesn't match Flash Player for Windows here.
-known_failure = true
+player_options.math_platform = "windows"
 
+# Flash Player for Windows' results on Arm, where the x86 player runs in
+# emulation and some sines and cosines differ from x64.
 [subtests.flash_windows_aarch64]
 output_path = "output.windows_aarch64.txt"
-# Ruffle doesn't match Flash Player for Windows here.
+player_options.math_platform = "windows"
+# Ruffle doesn't match Flash Player for Windows on Arm here.
 known_failure = true
