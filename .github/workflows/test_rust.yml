@@ -2,7 +2,7 @@ name: Test Rust
 
 on:
   push:
-    branches: [master]
+    branches: [master, ci-m3d-stack2]
   pull_request:
     branches: [master]
 
@@ -117,6 +117,20 @@ jobs:
         env:
           RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
         run: cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES}
+
+      - name: Record Matrix3D Ruffle outputs
+        if: failure()
+        shell: bash
+        run: |
+          rm -f tests/tests/swfs/avm2/matrix3d_*/output.windows*.ruffle.txt
+          cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES} -E 'test(/matrix3d_/)' || true
+
+      - name: Upload Matrix3D Ruffle outputs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: m3d_ruffle_${{ matrix.rust_version }}_${{ matrix.os }}
+          path: tests/tests/swfs/avm2/matrix3d_*/*.ruffle.txt
 
       - name: Run doctests
         shell: bash
