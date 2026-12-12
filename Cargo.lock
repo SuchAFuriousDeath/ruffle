@@ -4843,6 +4843,7 @@ dependencies = [
  "image",
  "indexmap",
  "itertools",
+ "libm",
  "linkme",
  "lzma-rs",
  "memchr",
