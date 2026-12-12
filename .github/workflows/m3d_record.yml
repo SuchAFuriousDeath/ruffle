@@ -1,0 +1,44 @@
+name: M3D record
+on:
+  push:
+    branches: [ci-m3d-record]
+jobs:
+  record:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, macos-26, ubuntu-24.04-arm, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Record every commit
+        shell: bash
+        run: |
+          mkdir -p out
+          i=0
+          for sha in 0f81ad1f1a6b80bb328b3862d02221e885f1405e 3c2996f3d8d8fd63a12535b1828b46abeac29901 f2522b468011f8b0fa556602cb2c1f264af76b16 013cf630b53b0e4a856adc8c4ff3819985cfd585 da1fff9dc0600c802b00216427dc9e4681bdcaba c472af3b95578c46fa889d51528664206e27d6c0 5dd5a3d968b87715c2894cacd0d3370e2b2c0804 ; do
+            i=$((i+1))
+            git checkout -q $sha -- core render tests Cargo.lock
+            find tests/tests/swfs/avm2 -path '*matrix3d_*' -name '*.ruffle.txt' -delete
+            cargo nextest run -p tests --no-fail-fast -E 'test(/matrix3d_/)' > out/$i-${sha:0:10}.log 2>&1 || true
+            cargo nextest run -p tests --no-fail-fast -E 'test(/matrix3d_/)' >> out/$i-${sha:0:10}.log 2>&1 && echo "$i $sha PASS(second run, files recorded)" >> out/summary.txt || echo "$i $sha FAIL" >> out/summary.txt
+            mkdir -p out/$i-${sha:0:10}
+            for f in tests/tests/swfs/avm2/matrix3d_*/*.ruffle.txt; do d=$(basename $(dirname $f)); mkdir -p out/$i-${sha:0:10}/$d; cp $f out/$i-${sha:0:10}/$d/; done
+          done
+          cat out/summary.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: m3d_record_${{ matrix.os }}
+          path: out
