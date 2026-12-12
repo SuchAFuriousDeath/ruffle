@@ -13,7 +13,8 @@ pub enum MathPlatform {
 
     /// Flash Player for Windows, as measured on x64. Its results match doing
     /// some of the f32 calculations of Flash Player for Unix at f64
-    /// precision.
+    /// precision. So far, Ruffle only matches them in `decompose`:
+    /// `recompose` and the rotations are calculated like for Unix.
     Windows,
 }
 
