@@ -2,8 +2,8 @@
 
 use crate::avm1::activation::Activation;
 use crate::avm1::amf::{
-    Amf0ReferenceCache, DeserializationContext, SerializationContext,
-    deserialize_local_connection_value, serialize_arguments_with_shared_references,
+    Amf0ReferenceCache, DeserializationContext, SerializationContext, deserialize_value,
+    serialize_arguments_with_shared_references,
 };
 use crate::avm1::error::Error;
 use crate::avm1::property_decl::{DeclContext, PropertyOrder, StaticDeclarations, SystemClass};
@@ -115,12 +115,13 @@ impl<'gc> LocalConnection<'gc> {
         let mut deferred_dates = Vec::new();
         let mut reference_cache = Amf0ReferenceCache::default();
         for arg in amf_arguments.iter().rev() {
-            args.push(deserialize_local_connection_value(
+            args.push(deserialize_value(
                 &mut activation,
                 arg,
+                &mut reference_cache,
                 DeserializationContext::LocalConnection,
                 &mut deferred_dates,
-                &mut reference_cache,
+                None,
             ));
         }
         args.reverse();

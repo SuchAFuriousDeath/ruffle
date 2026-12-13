@@ -111,24 +111,6 @@ pub(crate) enum DeserializationContext {
     SharedObject,
 }
 
-/// Position of a value within the current AMF0 argument.
-#[derive(Clone, Copy)]
-pub(super) enum DeserializationLocation {
-    /// The value is the root AMF0 argument.
-    TopLevel,
-    /// The value is an element of an AMF0 array.
-    ArrayElement,
-    /// The value is a named AMF0 object or ECMA-array property.
-    ObjectProperty,
-}
-
-/// The value's position and its containing object or array.
-#[derive(Clone, Copy)]
-pub(super) struct DeserializationFrame<'gc> {
-    pub location: DeserializationLocation,
-    pub containing_value: Option<Value<'gc>>,
-}
-
 /// Deserialize an AMF0 value using the transport's reference-table semantics.
 pub(crate) fn deserialize_value<'gc>(
     activation: &mut Activation<'_, 'gc>,
@@ -145,21 +127,18 @@ pub(crate) fn deserialize_value<'gc>(
         deserialization_context,
         deferred_dates,
         date_constructor,
-        DeserializationFrame {
-            location: DeserializationLocation::TopLevel,
-            containing_value: None,
-        },
+        None,
     )
 }
 
-pub(super) fn deserialize_value_inner<'gc>(
+fn deserialize_value_inner<'gc>(
     activation: &mut Activation<'_, 'gc>,
     val: &AmfValue,
     reference_cache: &mut Amf0ReferenceCache<'gc>,
     deserialization_context: DeserializationContext,
     deferred_dates: &mut Vec<DeferredDateConstruction<'gc>>,
     date_constructor: Option<Object<'gc>>,
-    frame: DeserializationFrame<'gc>,
+    containing_value: Option<Value<'gc>>,
 ) -> Value<'gc> {
     match val {
         AmfValue::Null => Value::Null,
@@ -182,10 +161,7 @@ pub(super) fn deserialize_value_inner<'gc>(
                     deserialization_context,
                     deferred_dates,
                     date_constructor,
-                    DeserializationFrame {
-                        location: DeserializationLocation::ArrayElement,
-                        containing_value: Some(obj.into()),
-                    },
+                    Some(obj.into()),
                 )
             })
         }
@@ -207,10 +183,7 @@ pub(super) fn deserialize_value_inner<'gc>(
                     deserialization_context,
                     deferred_dates,
                     date_constructor,
-                    DeserializationFrame {
-                        location: DeserializationLocation::ArrayElement,
-                        containing_value: Some(obj.into()),
-                    },
+                    Some(obj.into()),
                 )
             })
         }
@@ -237,10 +210,7 @@ pub(super) fn deserialize_value_inner<'gc>(
                         deserialization_context,
                         deferred_dates,
                         date_constructor,
-                        DeserializationFrame {
-                            location: DeserializationLocation::ObjectProperty,
-                            containing_value: Some(obj.into()),
-                        },
+                        Some(obj.into()),
                     )
                 },
             )
@@ -266,7 +236,7 @@ pub(super) fn deserialize_value_inner<'gc>(
             match deserialization_context {
                 DeserializationContext::NetConnection => reference_cache.insert(value),
                 DeserializationContext::LocalConnection => {
-                    reference_cache.insert_local_connection_xml(value, frame.containing_value);
+                    reference_cache.insert_local_connection_xml(value, containing_value);
                 }
                 DeserializationContext::SharedObject => {}
             }
@@ -279,7 +249,7 @@ pub(super) fn deserialize_value_inner<'gc>(
             ) {
                 // XML does not occupy a receive-cache slot, so nested references
                 // to XML slots fall through to the shifted ordinary lookup below.
-                if matches!(frame.location, DeserializationLocation::TopLevel)
+                if containing_value.is_none()
                     && let Some(xml_reference) =
                         reference_cache.local_connection_xml_reference(*reference)
                 {
