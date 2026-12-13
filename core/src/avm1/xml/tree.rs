@@ -494,10 +494,10 @@ impl<'gc> XmlNode<'gc> {
 
     /// Convert the given node to a string of UTF-8 encoded XML.
     pub fn into_string(self, activation: &mut Activation<'_, 'gc>) -> Result<WString, Error<'gc>> {
-        let mut result = WString::new();
         let mut deferred_error = None;
-        self.write_node_to_string(activation, &mut result, &mut deferred_error, false)?;
-        Ok(result)
+        let result = self.into_string_with_deferred_errors(activation, &mut deferred_error);
+
+        deferred_error.map_or(Ok(result), Err)
     }
 
     /// Convert this node to a string while retaining attribute conversion errors.
@@ -511,8 +511,8 @@ impl<'gc> XmlNode<'gc> {
         deferred_error: &mut Option<Error<'gc>>,
     ) -> WString {
         let mut result = WString::new();
-        self.write_node_to_string(activation, &mut result, deferred_error, true)
-            .expect("XML serialization cannot fail when attribute errors are deferred");
+        self.write_node_to_string(activation, &mut result, deferred_error);
+
         result
     }
 
@@ -522,8 +522,7 @@ impl<'gc> XmlNode<'gc> {
         activation: &mut Activation<'_, 'gc>,
         result: &mut WString,
         deferred_error: &mut Option<Error<'gc>>,
-        defer_errors: bool,
-    ) -> Result<(), Error<'gc>> {
+    ) {
         // TODO: we convert some strings to utf8, replacing unpaired surrogates by the replacement char.
         // It is correct?
         if self.0.node_type == ELEMENT_NODE {
@@ -533,18 +532,17 @@ impl<'gc> XmlNode<'gc> {
                 result.push_str(&tag_name);
 
                 for (key, value) in self.attributes().own_properties() {
-                    let value = if defer_errors && deferred_error.is_some() {
+                    let value = if deferred_error.is_some() {
                         // Once one attribute conversion has failed, Flash does not
                         // invoke further attribute toString methods in this message.
                         istr!("[type Object]")
                     } else {
                         match value.coerce_to_string(activation) {
                             Ok(value) => value,
-                            Err(error) if defer_errors => {
+                            Err(error) => {
                                 *deferred_error = Some(error);
                                 istr!("[type Object]")
                             }
-                            Err(error) => return Err(error),
                         }
                     };
                     let value = escape_xml_value(value);
@@ -561,12 +559,7 @@ impl<'gc> XmlNode<'gc> {
                 } else {
                     result.push_byte(b'>');
                     for child in &*children {
-                        child.write_node_to_string(
-                            activation,
-                            result,
-                            deferred_error,
-                            defer_errors,
-                        )?;
+                        child.write_node_to_string(activation, result, deferred_error);
                     }
                     result.push_str(WStr::from_units(b"</"));
                     result.push_str(&tag_name);
@@ -574,7 +567,7 @@ impl<'gc> XmlNode<'gc> {
                 }
             } else {
                 for child in &*children {
-                    child.write_node_to_string(activation, result, deferred_error, defer_errors)?;
+                    child.write_node_to_string(activation, result, deferred_error);
                 }
             }
         } else {
@@ -582,8 +575,6 @@ impl<'gc> XmlNode<'gc> {
             let value = escape_xml_value(value);
             result.push_str(&value);
         }
-
-        Ok(())
     }
 }
 
