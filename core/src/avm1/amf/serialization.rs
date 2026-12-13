@@ -73,15 +73,9 @@ fn classify_amf0_object<'gc>(
     } else if let NativeObject::Xml(xml) = object.native() {
         // Only XML documents use the AMF0 XML type. XMLNode instances have
         // transport-specific AMF0 representations.
-        let string = if matches!(
-            serialization_context,
-            SerializationContext::LocalConnection | SerializationContext::NetConnection
-        ) {
-            xml.root()
-                .into_string_with_deferred_errors(activation, deferred_error)
-        } else {
-            xml.root().into_string(activation)?
-        };
+        let string = xml
+            .root()
+            .into_string_with_deferred_errors(activation, deferred_error);
         Amf0ObjectSerializationKind::Xml(string.to_utf8_lossy().into_owned())
     } else if let NativeObject::Date(date) = object.native() {
         Amf0ObjectSerializationKind::Date(date.get().time())
@@ -582,13 +576,19 @@ pub(crate) fn serialize_shared_object_properties<'gc>(
 ) -> Result<(), Error<'gc>> {
     // SharedObject XML stringification errors propagate immediately. Deferred
     // attribute errors are only used by LocalConnection and NetConnection.
+    let mut deferred_error = None;
     recursive_serialize_with_deferred_errors(
         activation,
         obj,
         writer,
         SerializationContext::SharedObject,
-        &mut None,
-    )
+        &mut deferred_error,
+    )?;
+
+    match deferred_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 fn recursive_serialize_with_deferred_errors<'gc>(
