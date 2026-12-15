@@ -1071,11 +1071,7 @@ pub fn draw_triangles<'gc>(
 
         let uvt_data = args.try_get_object(2);
 
-        let culling = {
-            let culling = args.get_string(activation, 3);
-            TriangleCulling::from_string(culling)
-                .ok_or_else(|| make_error_2004(activation, Error2004Type::ArgumentError))?
-        };
+        let culling = args.try_get_string(3);
 
         // FIXME Triangles should be drawn using non-zero winding rule.
         //   When fixed, update output.expected.png of avm2/graphics_draw_triangles.
@@ -1095,14 +1091,17 @@ pub fn draw_triangles<'gc>(
             );
         }
 
-        draw_triangles_internal(
-            activation,
-            &mut drawing,
-            &vertices,
-            indices.as_ref(),
-            uvt_data.as_ref(),
-            culling,
-        )?;
+        let Some(data) = TriangleData::new(activation, &vertices, indices.as_ref())? else {
+            return Ok(Value::Undefined);
+        };
+
+        let culling = match culling {
+            Some(culling) => TriangleCulling::from_string(culling)
+                .ok_or_else(|| make_error_2008(activation, "culling"))?,
+            None => TriangleCulling::None,
+        };
+
+        draw_triangles_internal(&mut drawing, &data, culling);
     }
 
     Ok(Value::Undefined)
@@ -1126,7 +1125,8 @@ impl<T> AsChunksExact<T> for [T] {
 ///
 /// # Invariants
 ///
-/// * `vertices`, `indices`, and `triangles` are non-empty.
+/// * `vertices` and `triangles` are non-empty. `indices` may be empty, for
+///   example when the first index is out of bounds.
 /// * Every value in `indices` is `< vertices.len()`. Flash stops at the first
 ///   out-of-bounds index, so any trailing triples that would have been out of
 ///   bounds are dropped at construction time.
@@ -1145,8 +1145,7 @@ impl TriangleData {
     /// Parses raw `Graphics.drawTriangles` arguments into a validated
     /// [`TriangleData`].
     ///
-    /// Returns `Ok(None)` for inputs that produce no triangles (empty
-    /// vertices, empty indices, or all indices out of bounds).
+    /// Returns `Ok(None)` for empty vertices.
     fn new<'gc>(
         activation: &mut Activation<'_, 'gc>,
         vertices: &Object<'gc>,
@@ -1175,10 +1174,6 @@ impl TriangleData {
                 .as_chunks_exact::<3>()
                 .ok_or_else(|| make_error_2004(activation, Error2004Type::ArgumentError))?;
 
-            if index_triples.is_empty() {
-                return Ok(None);
-            }
-
             let vertices = vertex_pairs
                 .iter()
                 .map(|pair| make_point(pair))
@@ -1193,10 +1188,6 @@ impl TriangleData {
                 // Flash stops at the first out-of-bounds index.
                 .take_while(|tri| tri.iter().all(|&i| (i as usize) < num_vertices))
                 .collect();
-
-            if indices.is_empty() {
-                return Ok(None);
-            }
 
             Ok(Some(Self::Indexed { vertices, indices }))
         } else {
@@ -1276,26 +1267,13 @@ impl TriangleCulling {
     }
 }
 
-fn draw_triangles_internal<'gc>(
-    activation: &mut Activation<'_, 'gc>,
-    drawing: &mut Drawing,
-    vertices: &Object<'gc>,
-    indices: Option<&Object<'gc>>,
-    _uvt_data: Option<&Object<'gc>>,
-    culling: TriangleCulling,
-) -> Result<(), Error<'gc>> {
-    let Some(data) = TriangleData::new(activation, vertices, indices)? else {
-        return Ok(());
-    };
-
+fn draw_triangles_internal(drawing: &mut Drawing, data: &TriangleData, culling: TriangleCulling) {
     for [a, b, c] in data.iter_triangles().filter(|&tri| !culling.cull(tri)) {
         drawing.draw_command(DrawCommand::MoveTo(a));
         drawing.draw_command(DrawCommand::LineTo(b));
         drawing.draw_command(DrawCommand::LineTo(c));
         drawing.draw_command(DrawCommand::LineTo(a));
     }
-
-    Ok(())
 }
 
 /// Implements `Graphics.drawGraphicsData`
@@ -1653,14 +1631,11 @@ fn handle_graphics_triangle_path<'gc>(
             );
         }
 
-        draw_triangles_internal(
-            activation,
-            drawing,
-            &vertices,
-            indices.as_ref(),
-            uvt_data.as_ref(),
-            culling,
-        )?;
+        let Some(data) = TriangleData::new(activation, &vertices, indices.as_ref())? else {
+            return Ok(());
+        };
+
+        draw_triangles_internal(drawing, &data, culling);
     }
 
     Ok(())
