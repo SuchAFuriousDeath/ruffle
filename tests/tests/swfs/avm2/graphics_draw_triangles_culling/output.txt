@@ -1,0 +1,126 @@
+// Graphics.drawTriangles culling
+"none" -> drawn
+"positive" -> drawn
+"negative" -> drawn
+"Positive" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCulling()
+	at Test()
+"NEGATIVE" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCulling()
+	at Test()
+"None" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCulling()
+	at Test()
+"" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCulling()
+	at Test()
+"foo" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCulling()
+	at Test()
+null -> drawn
+// Graphics.drawTriangles culling with invalid or empty geometry
+3 numbers, "foo" -> ArgumentError: Error #2004: One of the parameters is invalid.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+3 numbers, "none" -> ArgumentError: Error #2004: One of the parameters is invalid.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+4 numbers, "foo" -> ArgumentError: Error #2004: One of the parameters is invalid.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+4 numbers, "none" -> ArgumentError: Error #2004: One of the parameters is invalid.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+2 indices, "foo" -> ArgumentError: Error #2004: One of the parameters is invalid.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+2 indices, "none" -> ArgumentError: Error #2004: One of the parameters is invalid.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+no vertices, "foo" -> drawn
+no vertices, "none" -> drawn
+empty indices, "foo" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+empty indices, "none" -> drawn
+first index out of bounds, "foo" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+first index out of bounds, "none" -> drawn
+all indices out of bounds, "foo" -> ArgumentError: Error #2008: Parameter culling must be one of the accepted values.
+	at flash.display::Graphics/drawTriangles()
+	at Function/<anonymous>()
+	at Test$/traceResult()
+	at Test$/traceDrawTriangles()
+	at Test$/testCullingWithBadGeometry()
+	at Test()
+all indices out of bounds, "none" -> drawn
+// Graphics.drawTriangles culling hit tests
+"none", triangle -> true
+"none", reversed -> true
+"positive", triangle -> false
+"positive", reversed -> true
+"negative", triangle -> true
+"negative", reversed -> false
+null, triangle -> true
+null, reversed -> true
+// Graphics.drawGraphicsData culling hit tests
+"none", triangle -> true
+"none", reversed -> true
+"positive", triangle -> false
+"positive", reversed -> true
+"negative", triangle -> true
+"negative", reversed -> false
+// Done
