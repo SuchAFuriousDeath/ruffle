@@ -1771,9 +1771,9 @@ impl<'a, 'gc> Activation<'a, 'gc> {
     }
 
     fn action_mb_string_length(&mut self) -> Result<FrameControl<'gc>, Error<'gc>> {
-        let val = self.context.avm1.pop();
-        let len = val.coerce_to_string(self)?.len();
-        self.context.avm1.push((len as f64).into());
+        let val = self.context.avm1.pop().coerce_to_string(self)?;
+        let len = self.character_count(&val);
+        self.context.avm1.push(Value::from_usize_lossy(len));
         Ok(FrameControl::Continue)
     }
 
@@ -2231,9 +2231,16 @@ impl<'a, 'gc> Activation<'a, 'gc> {
     fn action_string_length(&mut self) -> Result<FrameControl<'gc>, Error<'gc>> {
         // AS1 strlen
         // In SWF6+, this is the same as String.length (returns number of UTF-16 code units).
-        // TODO: In SWF5, this returns the byte length, even though the encoding is locale dependent.
+        // In SWF5 and below, this returns the byte length, even though the encoding is locale-dependent.
         let val = self.context.avm1.pop().coerce_to_string(self)?;
-        self.context.avm1.push(Value::from_usize_lossy(val.len()));
+
+        let len = if self.swf_version() < 6 {
+            self.context.codepage.byte_count(&val)
+        } else {
+            val.len()
+        };
+
+        self.context.avm1.push(Value::from_usize_lossy(len));
         Ok(FrameControl::Continue)
     }
 
@@ -3056,6 +3063,17 @@ impl<'a, 'gc> Activation<'a, 'gc> {
     /// and we default to WINDOWS-1252.
     pub fn encoding(&self) -> &'static swf::Encoding {
         swf::SwfStr::encoding_for_version(self.swf_version())
+    }
+
+    /// Returns the number of characters in a string.
+    /// For SWF version 6 and higher, these are UTF-16 code units.
+    /// For SWF version 5 and lower, they depend on the codepage.
+    pub fn character_count(&self, string: &WStr) -> usize {
+        if self.swf_version() < 6 {
+            self.context.codepage.character_count(string)
+        } else {
+            string.len()
+        }
     }
 
     /// Returns the SWF version of the action or function being executed.

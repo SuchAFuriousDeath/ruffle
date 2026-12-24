@@ -63,7 +63,7 @@ pub fn constructor<'gc>(
     this.define_value(
         activation.gc(),
         istr!("length"),
-        Value::from_usize_lossy(value.len()),
+        Value::from_usize_lossy(activation.character_count(&value)),
         Attribute::DONT_ENUM | Attribute::DONT_DELETE,
     );
 

@@ -1,3 +1,6 @@
+use crate::string::WStr;
+use std::iter;
+
 /// The system codepage of the emulated Flash Player, which it uses for some of
 /// the text that isn't Unicode. The values are the numbers Windows uses.
 ///
@@ -36,4 +39,121 @@ pub enum Codepage {
     Windows1257 = 1257,
     /// Vietnamese
     Windows1258 = 1258,
+}
+
+impl Codepage {
+    /// The number of characters in a string from SWF 5 or older.
+    pub fn character_count(self, string: &WStr) -> usize {
+        if !self.is_multi_byte() {
+            return string.len();
+        }
+
+        self.characters(string).count()
+    }
+
+    /// The number of bytes in a string from SWF 5 or older.
+    pub fn byte_count(self, string: &WStr) -> usize {
+        if !self.is_multi_byte() {
+            return string.len();
+        }
+
+        self.characters(string).map(WStr::len).sum()
+    }
+
+    /// Splits a string into its one-byte and two-byte characters, assuming that
+    /// it has one code unit per byte.
+    ///
+    /// Only the first byte decides how long a character is. If the string ends
+    /// after the first byte of a two-byte character, that byte is left out.
+    ///
+    /// TODO: Flash Player already removes that byte when it creates the string.
+    fn characters(self, string: &WStr) -> impl Iterator<Item = &WStr> {
+        let mut rest = string;
+
+        iter::from_fn(move || {
+            let len = if self.is_lead_byte(rest.get(0)?) {
+                2
+            } else {
+                1
+            };
+
+            let (character, tail) = rest.split_at_checked(len)?;
+            rest = tail;
+
+            Some(character)
+        })
+    }
+
+    /// Whether this is the first byte of a two-byte character.
+    fn is_lead_byte(self, unit: u16) -> bool {
+        let Some(byte) = unit_to_byte(unit) else {
+            return false;
+        };
+
+        match self {
+            Self::ShiftJis => matches!(byte, 0x81..=0x9F | 0xE0..=0xFC),
+            Self::Gbk | Self::EucKr | Self::Big5 => matches!(byte, 0x81..=0xFE),
+            _ => false,
+        }
+    }
+
+    /// Whether some of the characters are two bytes long.
+    fn is_multi_byte(self) -> bool {
+        matches!(self, Self::ShiftJis | Self::Gbk | Self::EucKr | Self::Big5)
+    }
+}
+
+/// Strings from the SWF are decoded as Windows-1252, while `chr` creates code
+/// units with the value of the byte.
+fn unit_to_byte(unit: u16) -> Option<u8> {
+    let byte = match unit {
+        0x20AC => 0x80,
+        0x201A => 0x82,
+        0x0192 => 0x83,
+        0x201E => 0x84,
+        0x2026 => 0x85,
+        0x2020 => 0x86,
+        0x2021 => 0x87,
+        0x02C6 => 0x88,
+        0x2030 => 0x89,
+        0x0160 => 0x8A,
+        0x2039 => 0x8B,
+        0x0152 => 0x8C,
+        0x017D => 0x8E,
+        0x2018 => 0x91,
+        0x2019 => 0x92,
+        0x201C => 0x93,
+        0x201D => 0x94,
+        0x2022 => 0x95,
+        0x2013 => 0x96,
+        0x2014 => 0x97,
+        0x02DC => 0x98,
+        0x2122 => 0x99,
+        0x0161 => 0x9A,
+        0x203A => 0x9B,
+        0x0153 => 0x9C,
+        0x017E => 0x9E,
+        0x0178 => 0x9F,
+        _ => return u8::try_from(unit).ok(),
+    };
+
+    Some(byte)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use encoding_rs::WINDOWS_1252;
+
+    #[test]
+    fn unit_to_byte_reverses_windows_1252() {
+        for byte in 0..=u8::MAX {
+            let bytes = [byte];
+            let (decoded, _) = WINDOWS_1252.decode_without_bom_handling(&bytes);
+            let units: Vec<_> = decoded.encode_utf16().collect();
+
+            assert_eq!(units.len(), 1);
+            assert_eq!(unit_to_byte(units[0]), Some(byte));
+        }
+    }
 }
