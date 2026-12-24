@@ -16,6 +16,7 @@ use crate::backend::{
     storage::StorageBackend,
     ui::UiBackend,
 };
+use crate::codepage::Codepage;
 use crate::config::NetworkingAccessMode;
 use crate::context_menu::ContextMenuState;
 use crate::display_object::{
@@ -94,6 +95,9 @@ pub struct UpdateContext<'gc> {
 
     /// The platform of the Flash Player whose behavior we're matching.
     pub platform: EmulatedPlatform,
+
+    /// The system codepage of the Flash Player we're emulating.
+    pub codepage: Codepage,
 
     /// The value of the `allowNetworking` parameter.
     pub allow_networking: NetworkingAccessMode,

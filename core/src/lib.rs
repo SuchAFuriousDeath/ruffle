@@ -19,6 +19,7 @@ mod avm_rng;
 mod binary_data;
 pub mod bitmap;
 mod character;
+mod codepage;
 pub mod context;
 pub mod context_menu;
 mod drawing;
@@ -59,6 +60,7 @@ pub mod external;
 pub mod i18n;
 pub mod stub;
 
+pub use codepage::Codepage;
 pub use context_menu::ContextMenuItem;
 pub use events::PlayerEvent;
 pub use indexmap;

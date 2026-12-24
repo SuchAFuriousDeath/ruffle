@@ -22,6 +22,7 @@ use crate::backend::{
     storage::StorageBackend,
     ui::{MouseCursor, UiBackend},
 };
+use crate::codepage::Codepage;
 use crate::compatibility_rules::CompatibilityRules;
 use crate::compatibility_rules::UrlRewriteStage;
 use crate::config::{Letterbox, NetworkingAccessMode};
@@ -337,6 +338,9 @@ pub struct Player {
 
     /// The platform of the Flash Player whose behavior we're matching.
     platform: EmulatedPlatform,
+
+    /// The system codepage of the Flash Player we're emulating.
+    codepage: Codepage,
 
     tick_mode: TickMode,
 
@@ -2305,6 +2309,7 @@ impl Player {
                 player_version: this.player_version,
                 player_mode: this.player_mode,
                 platform: this.platform,
+                codepage: this.codepage,
                 allow_networking: this.allow_networking,
                 root_swf,
                 library,
@@ -2652,6 +2657,7 @@ pub struct PlayerBuilder {
     player_runtime: PlayerRuntime,
     player_mode: PlayerMode,
     platform: EmulatedPlatform,
+    codepage: Codepage,
     tick_mode: TickMode,
     quality: StageQuality,
     page_url: Option<String>,
@@ -2713,6 +2719,7 @@ impl PlayerBuilder {
             player_runtime: PlayerRuntime::default(),
             player_mode: PlayerMode::default(),
             platform: EmulatedPlatform::default(),
+            codepage: Codepage::default(),
             tick_mode: TickMode::Scheduling,
             quality: StageQuality::High,
             page_url: None,
@@ -2920,6 +2927,12 @@ impl PlayerBuilder {
     /// where it differs between platforms (default is [`EmulatedPlatform::default`]).
     pub fn with_platform(mut self, platform: EmulatedPlatform) -> Self {
         self.platform = platform;
+        self
+    }
+
+    /// Configures the system codepage of the emulated Flash Player (default is Windows-1252).
+    pub fn with_codepage(mut self, codepage: Codepage) -> Self {
+        self.codepage = codepage;
         self
     }
 
@@ -3134,6 +3147,7 @@ impl PlayerBuilder {
                 player_runtime: self.player_runtime,
                 player_mode: self.player_mode,
                 platform: self.platform,
+                codepage: self.codepage,
                 tick_mode: self.tick_mode,
                 run_state: if self.autoplay {
                     RunState::Playing

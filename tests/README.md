@@ -119,6 +119,11 @@ version = 32
 # used, regardless of the host OS.
 platform = "linux"
 
+# The system codepage of the emulated Flash Player, e.g. "shift-jis", "gbk",
+# "euc-kr", "big5" or "windows1250". Defaults to "windows1252", regardless of
+# the host OS.
+codepage = "shift-jis"
+
 # The value of the `allowNetworking` parameter: "all", "internal", or "none".
 # Defaults to "all".
 allow_networking = "all"

@@ -3,7 +3,7 @@ use crate::environment::{Environment, RenderInterface};
 use crate::options::RenderOptions;
 use ruffle_core::config::NetworkingAccessMode;
 use ruffle_core::tag_utils::SwfMovieData;
-use ruffle_core::{EmulatedPlatform, PlayerBuilder, PlayerMode, PlayerRuntime};
+use ruffle_core::{Codepage, EmulatedPlatform, PlayerBuilder, PlayerMode, PlayerRuntime};
 use ruffle_render::backend::{RenderBackend, ViewportDimensions};
 use serde::Deserialize;
 use std::time::Duration;
@@ -20,6 +20,7 @@ pub struct PlayerOptions {
     version: Option<u8>,
     mode: Option<PlayerMode>,
     platform: Option<EmulatedPlatform>,
+    codepage: Option<Codepage>,
     allow_networking: Option<NetworkingAccessMode>,
     with_default_font: bool,
     device_font_renderer: FontRendererKind,
@@ -50,6 +51,10 @@ impl PlayerOptions {
         // An unset platform means it's unknown, so keep the player's default.
         if let Some(platform) = self.platform {
             player_builder = player_builder.with_platform(platform);
+        }
+
+        if let Some(codepage) = self.codepage {
+            player_builder = player_builder.with_codepage(codepage);
         }
 
         if self.with_video {
