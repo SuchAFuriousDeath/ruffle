@@ -6,6 +6,7 @@ use crate::avm1::runtime::skip_actions;
 use crate::avm1::scope::{Scope, ScopeClass};
 use crate::avm1::{ArrayBuilder, Object, Value, fscommand, globals, scope};
 use crate::backend::navigator::{NavigationMethod, Request};
+use crate::codepage::Codepage;
 use crate::context::UpdateContext;
 use crate::display_object::{
     DisplayObject, DisplayObjectContainer, GotoInfo, MovieClip, StopOrPlay, TDisplayObject,
@@ -1771,9 +1772,9 @@ impl<'a, 'gc> Activation<'a, 'gc> {
     }
 
     fn action_mb_string_length(&mut self) -> Result<FrameControl<'gc>, Error<'gc>> {
-        let val = self.context.avm1.pop();
-        let len = val.coerce_to_string(self)?.len();
-        self.context.avm1.push((len as f64).into());
+        let val = self.context.avm1.pop().coerce_to_string(self)?;
+        let len = self.character_count(&val);
+        self.context.avm1.push(Value::from_usize_lossy(len));
         Ok(FrameControl::Continue)
     }
 
@@ -2231,9 +2232,10 @@ impl<'a, 'gc> Activation<'a, 'gc> {
     fn action_string_length(&mut self) -> Result<FrameControl<'gc>, Error<'gc>> {
         // AS1 strlen
         // In SWF6+, this is the same as String.length (returns number of UTF-16 code units).
-        // TODO: In SWF5, this returns the byte length, even though the encoding is locale dependent.
+        // In SWF5 and below, this returns the byte length, even though the encoding is locale-dependent.
         let val = self.context.avm1.pop().coerce_to_string(self)?;
-        self.context.avm1.push(Value::from_usize_lossy(val.len()));
+        let len = self.code_unit_count(&val);
+        self.context.avm1.push(Value::from_usize_lossy(len));
         Ok(FrameControl::Continue)
     }
 
@@ -3056,6 +3058,34 @@ impl<'a, 'gc> Activation<'a, 'gc> {
     /// and we default to WINDOWS-1252.
     pub fn encoding(&self) -> &'static swf::Encoding {
         swf::SwfStr::encoding_for_version(self.swf_version())
+    }
+
+    /// Returns the codepage of the emulated system.
+    fn codepage(&self) -> Codepage {
+        Codepage::for_locale(self.context.system_locale)
+    }
+
+    /// Returns the number of characters in a string.
+    /// For SWF version 6 and higher, these are UTF-16 code units.
+    /// For SWF version 5 and lower, they are locale-dependent.
+    pub fn character_count(&self, string: &WStr) -> usize {
+        if self.swf_version() < 6 {
+            self.codepage()
+                .character_count(self.context.platform, string)
+        } else {
+            string.len()
+        }
+    }
+
+    /// Returns the number of code units in a string.
+    /// For SWF version 6 and higher, these are UTF-16 code units.
+    /// For SWF version 5 and lower, they are bytes in a locale-dependent encoding.
+    fn code_unit_count(&self, string: &WStr) -> usize {
+        if self.swf_version() < 6 {
+            self.codepage().byte_count(self.context.platform, string)
+        } else {
+            string.len()
+        }
     }
 
     /// Returns the SWF version of the action or function being executed.

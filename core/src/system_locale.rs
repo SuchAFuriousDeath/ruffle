@@ -12,6 +12,12 @@ use thiserror::Error;
 #[cfg_attr(feature = "serde", serde(try_from = "String"))]
 pub struct SystemLocale(LanguageIdentifier);
 
+impl SystemLocale {
+    pub(crate) fn language_identifier(&self) -> &LanguageIdentifier {
+        &self.0
+    }
+}
+
 impl Default for SystemLocale {
     fn default() -> Self {
         Self(US_ENGLISH.clone())

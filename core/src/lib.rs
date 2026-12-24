@@ -19,6 +19,7 @@ mod avm_rng;
 mod binary_data;
 pub mod bitmap;
 mod character;
+mod codepage;
 pub mod context;
 pub mod context_menu;
 mod drawing;
