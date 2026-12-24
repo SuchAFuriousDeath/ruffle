@@ -1,0 +1,41 @@
+num_ticks = 1
+log_warnings = false
+
+[[compilers]]
+type = "Swfasm"
+source = "test.swfasm"
+target = "test.swf"
+
+[subtests.codepage_1252]
+output_path = "output.1252.txt"
+
+[subtests.codepage_1252.player_options]
+codepage = "windows1252"
+
+[subtests.codepage_932]
+known_failure = true
+output_path = "output.932.txt"
+
+[subtests.codepage_932.player_options]
+codepage = "shift-jis"
+
+[subtests.codepage_936]
+known_failure = true
+output_path = "output.936.txt"
+
+[subtests.codepage_936.player_options]
+codepage = "gbk"
+
+[subtests.codepage_949]
+known_failure = true
+output_path = "output.949.txt"
+
+[subtests.codepage_949.player_options]
+codepage = "euc-kr"
+
+[subtests.codepage_950]
+known_failure = true
+output_path = "output.950.txt"
+
+[subtests.codepage_950.player_options]
+codepage = "big5"
