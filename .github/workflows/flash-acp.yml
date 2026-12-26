@@ -2,6 +2,7 @@ name: Flash ANSI codepage (experiment)
 
 # The player is downloaded from Adobe inside the job and is never uploaded.
 on:
+  workflow_dispatch:
   push:
     branches: [ci-flash-acp-exp]
 
