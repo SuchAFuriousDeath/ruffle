@@ -1,0 +1,30 @@
+name: WebGPU device loss (experiment)
+on:
+  push:
+    branches: [ci-webgpu-loss-exp]
+permissions:
+  contents: read
+jobs:
+  loss:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chrome, vulkan: no }
+          - { browser: edge, vulkan: no }
+          - { browser: firefox, vulkan: no }
+          - { browser: firefox, vulkan: yes }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: |
+          gh release download --repo ruffle-rs/ruffle nightly-2026-12-20 --pattern '*web-selfhosted.zip' --output r.zip
+          unzip -q r.zip -d www/ruffle && ls www/ruffle
+          npm install --no-audit --no-fund
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - if: matrix.vulkan
+        run: time (sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends mesa-vulkan-drivers)
+      - run: node run.mjs ${{ matrix.browser }}

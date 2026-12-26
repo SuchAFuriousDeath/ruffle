@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>WebGPU device loss</title>
+<style>body{font:15px sans-serif;margin:16px}#log{white-space:pre-wrap;font:13px monospace;border:1px solid #999;padding:8px;height:180px;overflow:auto;margin-top:8px}button{font-size:16px;padding:6px 12px}</style>
+<button id="lose" disabled>Lose the GPU device</button> <span id="state">loading…</span>
+<div id="player"></div><div id="log"></div>
+<script>
+// ?swf=file.swf selects the content, ?after=5 loses the device 5 seconds after it was created,
+// ?renderer=webgpu is the default.
+const q = new URLSearchParams(location.search);
+const t0 = performance.now();
+const log = (text) => {
+    const line = `${((performance.now() - t0) / 1000).toFixed(2)} s  ${text}`;
+    document.getElementById("log").textContent += line + "\n";
+    console.log("REPRO " + line);
+};
+let device = null;
+const lose = () => { log("calling device.destroy()"); device.destroy(); };
+document.getElementById("lose").onclick = lose;
+
+if (!navigator.gpu) {
+    log("this browser has no WebGPU here");
+} else {
+    const requestDevice = GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice = async function (...args) {
+        const result = await requestDevice.apply(this, args);
+        device = result;
+        log(`device created (${this.info?.vendor} ${this.info?.architecture} ${this.info?.description})`);
+        document.getElementById("lose").disabled = false;
+        document.getElementById("state").textContent = "device OK";
+        result.lost.then((info) => {
+            log(`device lost: reason "${info.reason}", message "${info.message}"`);
+            document.getElementById("state").textContent = "device LOST";
+        });
+        if (q.get("after")) setTimeout(lose, q.get("after") * 1000);
+        return result;
+    };
+    const destroy = GPUDevice.prototype.destroy;
+    GPUDevice.prototype.destroy = function () {
+        log("destroy() called from:\n" + new Error().stack.split("\n").slice(1, 9).join("\n"));
+        return destroy.call(this);
+    };
+}
+
+const info = console.log;
+console.log = (...args) => {
+    const m = args.join(" ").match(/Used renderer: [\w-]+/);
+    if (m) log(m[0]);
+    info.apply(console, args);
+};
+const error = console.error;
+console.error = (...args) => {
+    const text = args.join(" ");
+    if (text.includes("panicked")) log("PANIC: " + text.slice(0, 500));
+    error.apply(console, args);
+};
+window.RufflePlayer = { config: { publicPath: "ruffle/", preferredRenderer: q.get("renderer") || "webgpu",
+    autoplay: "on", unmuteOverlay: "hidden", splashScreen: false, openUrlMode: "deny", allowNetworking: "none", volume: 0 } };
+</script>
+<script src="ruffle/ruffle.js"></script>
+<script>
+addEventListener("load", async () => {
+    const player = RufflePlayer.newest().createPlayer();
+    player.style.width = "640px"; player.style.height = "480px";
+    document.getElementById("player").append(player);
+    await player.ruffle(1).load({ url: q.get("swf") || "cab.swf", volume: 0 });
+});
+</script>
