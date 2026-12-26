@@ -9,18 +9,20 @@ permissions:
   contents: read
 
 jobs:
-  macos:
-    runs-on: ${{ matrix.os }}
+  bitness:
+    runs-on: windows-11-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel]
+        lang: [uk-UA, zh-TW, th-TH, he-IL, pt-PT, en-GB]
+    env:
+      STEPS: steps3
+      LANGS: ${{ matrix.lang }}
     steps:
       - uses: actions/checkout@v4
-      - run: bash mac.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lang-${{ matrix.os }}
-          path: out
+      - run: rustup target add i686-pc-windows-msvc && cargo build --release && cargo build --release --target i686-pc-windows-msvc
+        shell: bash
+        working-directory: helper
+      - run: ./run.ps1
+        shell: pwsh
