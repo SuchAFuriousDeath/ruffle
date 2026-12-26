@@ -14,6 +14,6 @@ fn main() {
         println!("UserUI={:04x} SystemUI={:04x} UserLang={:04x} SysLang={:04x} ThreadLocale={:04x} ThreadUI={:04x} sysname={} username={} ACP={} userPref=[{}] sysPref=[{}] threadPref=[{}]",
             GetUserDefaultUILanguage(), GetSystemDefaultUILanguage(), GetUserDefaultLangID(), GetSystemDefaultLangID(), GetThreadLocale(), GetThreadUILanguage(),
             s(&a, n), s(&b, m), GetACP(),
-            multi(GetUserPreferredUILanguages, 0), multi(GetSystemPreferredUILanguages, 0), multi(GetThreadPreferredUILanguages, MUI_UI_FALLBACK));
+            multi(GetUserPreferredUILanguages, 0), multi(GetSystemPreferredUILanguages, 0), multi(GetThreadPreferredUILanguages, 0x30));
     }
 }
