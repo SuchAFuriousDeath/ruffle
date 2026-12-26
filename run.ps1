@@ -38,6 +38,8 @@ function Run($tag, $acp) {
 }
 
 [Environment]::OSVersion.VersionString | Tee-Object out/os.txt
+$bytes = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($helper))
+"helper has an embedded manifest: $($bytes.Contains('urn:schemas-microsoft-com:asm.v1'))" | Tee-Object -Append out/os.txt
 & $helper table > out/table.txt
 Run "en" $null
 Run "en-acp-utf8" "UTF-8"
