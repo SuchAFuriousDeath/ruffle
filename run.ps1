@@ -22,7 +22,7 @@ function Run($tag, $acp) {
   Copy-Item $exe "$d\flash.exe"; Copy-Item $helper "$d\helper.exe"
   if ($acp) { foreach ($n in "flash", "helper") { Manifest $acp | Set-Content -NoNewline "$d\$n.exe.manifest" } }
   "${tag}: $(& "$d\helper.exe")" | Tee-Object -Append out/helper.txt
-  foreach ($t in "length", "mb", "lv") {
+  foreach ($t in "string_functions_locale", "string_methods_locale", "string_length_locale", "bytearray_multibyte_locale") {
     Remove-Item $log -ErrorAction SilentlyContinue
     $p = Start-Process "$d\flash.exe" -ArgumentList "`"$((Resolve-Path "swfs/$t.swf").Path)`"" -PassThru
     $last = -1; $idle = 0
@@ -42,11 +42,8 @@ $bytes = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($helper))
 "helper has an embedded manifest: $($bytes.Contains('urn:schemas-microsoft-com:asm.v1'))" | Tee-Object -Append out/os.txt
 & $helper table > out/table.txt
 Run "en" $null
-Run "en-acp-utf8" "UTF-8"
-Run "en-acp-ja" "ja-JP"
-Set-Culture ja-JP
-Run "user-ja" $null
-Set-WinSystemLocale ja-JP
-Run "system-ja-no-reboot" $null
-Run "system-ja-no-reboot-acp-ja" "ja-JP"
+Run "ja" "ja-JP"
+Run "zh_cn" "zh-CN"
+Run "ko" "ko-KR"
+Run "zh_tw" "zh-TW"
 Get-Content out/helper.txt
