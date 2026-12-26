@@ -1,0 +1,51 @@
+// charset: ""
+write abc: 61 62 63
+write %u65E5%u672C%u8A9E: a4 e9 a5 bb bb 79
+write %u4E2D%u6587: a4 a4 a4 e5
+write %uD55C%uAD6D%uC5B4: 3f 3f 3f
+write %u20AC: a3 e1
+read d6 d0 ce c4: %u7B22%u6045
+read a4 a4: %u4E2D
+read b0 a1 b2 a8: %u965B%u758F
+read c3 a9: %u77C7
+// charset: "unknown"
+write abc: 61 62 63
+write %u65E5%u672C%u8A9E: a4 e9 a5 bb bb 79
+write %u4E2D%u6587: a4 a4 a4 e5
+write %uD55C%uAD6D%uC5B4: 3f 3f 3f
+write %u20AC: a3 e1
+read d6 d0 ce c4: %u7B22%u6045
+read a4 a4: %u4E2D
+read b0 a1 b2 a8: %u965B%u758F
+read c3 a9: %u77C7
+// charset: "shift_jis"
+write abc: 61 62 63
+write %u65E5%u672C%u8A9E: 93 fa 96 7b 8c ea
+write %u4E2D%u6587: 92 86 95 b6
+write %uD55C%uAD6D%uC5B4: 3f 3f 3f
+write %u20AC: 3f
+read d6 d0 ce c4: %uFF96%uFF90%uFF8E%uFF84
+read a4 a4: %uFF64%uFF64
+read b0 a1 b2 a8: %uFF70%uFF61%uFF72%uFF68
+read c3 a9: %uFF83%uFF69
+// charset: "latin9"
+write abc: 61 62 63
+write %u65E5%u672C%u8A9E: 3f 3f 3f
+write %u4E2D%u6587: 3f 3f
+write %uD55C%uAD6D%uC5B4: 3f 3f 3f
+write %u20AC: a4
+read d6 d0 ce c4: %D6%D0%CE%C4
+read a4 a4: %u20AC%u20AC
+read b0 a1 b2 a8: %B0%A1%B2%u0161
+read c3 a9: %C3%A9
+// charset: "x-euc"
+write abc: 61 62 63
+write %u65E5%u672C%u8A9E: c6 fc cb dc b8 ec
+write %u4E2D%u6587: c3 e6 ca b8
+write %uD55C%uAD6D%uC5B4: 3f 3f 3f
+write %u20AC: 3f
+read d6 d0 ce c4: %u5D84%u731F
+read a4 a4: %u3044
+read b0 a1 b2 a8: %u4E9C%u8956
+read c3 a9: %u8FBF
+// Done
