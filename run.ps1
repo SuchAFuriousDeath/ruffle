@@ -21,7 +21,7 @@ function Run($tag) {
     if (Test-Path $log) { Copy-Item $log "out/$tag.$t.txt"; ((Get-Content $log | Select-String '^(avm|server|error)') -join " | ") | Tee-Object -Append out/results.txt } else { "NO LOG $tag $t" | Tee-Object -Append out/results.txt }
   }
 }
-function Try($tag, [scriptblock]$do, [scriptblock]$undo) {
+function Step($tag, [scriptblock]$do, [scriptblock]$undo) {
   try { & $do 2>&1 | Out-String | Add-Content out/commands.txt } catch { "$tag FAILED: $_" | Tee-Object -Append out/results.txt }
   Run $tag
   if ($undo) { try { & $undo 2>&1 | Out-String | Add-Content out/commands.txt } catch { "$tag undo: $_" | Add-Content out/commands.txt } }
