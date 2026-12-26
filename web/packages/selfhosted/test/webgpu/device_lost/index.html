@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <script>
+        window.RufflePlayer = window.RufflePlayer || {};
+        window.RufflePlayer.config = {
+            "preferredRenderer": "webgpu",
+        };
+
+        // Keep the device that Ruffle gets, so that the test can destroy it.
+        const requestDevice = GPUAdapter.prototype.requestDevice;
+        GPUAdapter.prototype.requestDevice = async function (...args) {
+            window.gpuDevice = await requestDevice.apply(this, args);
+
+            if (new URLSearchParams(location.search).has("loseBeforeUse")) {
+                window.gpuDevice.destroy();
+                await window.gpuDevice.lost;
+            }
+
+            return window.gpuDevice;
+        };
+    </script>
+</head>
+
+<body>
+    <div>
+        <object type="application/x-shockwave-flash" data="test.swf" width="200" height="100" id="objectElement"></object>
+    </div>
+</body>
+
+</html>

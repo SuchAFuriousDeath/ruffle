@@ -11,6 +11,19 @@ const browserstack = process.argv.includes("--browserstack");
 const oldVersions = process.argv.includes("--oldVersions");
 const maxInstances = process.argv.includes("--parallel") ? 4 : 1;
 
+// These tests need WebGPU, which has to be enabled with options that would also
+// change the renderer of all other tests, so they get their own sessions.
+const webgpuSpecs = ["./test/webgpu/**/test.ts"];
+const webgpuChromiumArgs = [
+    "--enable-unsafe-swiftshader",
+    "--enable-unsafe-webgpu",
+    "--use-webgpu-adapter=swiftshader",
+    "--use-gl=angle",
+    "--use-angle=swiftshader",
+    "--enable-features=Vulkan",
+    "--use-vulkan=swiftshader",
+];
+
 let user: string | undefined = undefined;
 let key: string | undefined = undefined;
 let setupLogging = async () => {};
@@ -28,6 +41,14 @@ if (chrome) {
             args,
         },
     });
+    capabilities.push({
+        "wdio:maxInstances": maxInstances,
+        "wdio:specs": webgpuSpecs,
+        browserName: "chrome",
+        "goog:chromeOptions": {
+            args: [...webgpuChromiumArgs, ...(headless ? ["--headless"] : [])],
+        },
+    });
 }
 
 if (edge) {
@@ -42,6 +63,17 @@ if (edge) {
             args,
         },
     });
+    capabilities.push({
+        "wdio:maxInstances": maxInstances,
+        "wdio:specs": webgpuSpecs,
+        browserName: "MicrosoftEdge",
+        "ms:edgeOptions": {
+            args: [
+                ...webgpuChromiumArgs,
+                ...(headless ? ["--headless", "--no-sandbox"] : []),
+            ],
+        },
+    });
 }
 
 if (firefox) {
@@ -54,6 +86,18 @@ if (firefox) {
         browserName: "firefox",
         "moz:firefoxOptions": {
             args,
+        },
+    });
+    capabilities.push({
+        "wdio:maxInstances": maxInstances,
+        "wdio:specs": webgpuSpecs,
+        browserName: "firefox",
+        "moz:firefoxOptions": {
+            args,
+            prefs: {
+                "dom.webgpu.enabled": true,
+                "gfx.webgpu.ignore-blocklist": true,
+            },
         },
     });
 }
@@ -235,6 +279,20 @@ export const config: WebdriverIO.Config = {
     mochaOpts: {
         ui: "bdd",
         timeout: 120000,
+    },
+
+    beforeSession(_config, capabilities) {
+        // WebdriverIO adds `--disable-gpu` to Chrome if it's run with `--headless`,
+        // but Chrome loses the WebGPU device on its own with that.
+        const options = (capabilities as WebdriverIO.Capabilities)[
+            "goog:chromeOptions"
+        ];
+
+        if (options?.args?.includes("--enable-unsafe-webgpu")) {
+            options.args = options.args.filter(
+                (arg) => arg !== "--disable-gpu",
+            );
+        }
     },
 
     async beforeSuite() {
