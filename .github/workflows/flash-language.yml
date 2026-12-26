@@ -9,36 +9,15 @@ permissions:
   contents: read
 
 jobs:
-  bitness:
-    runs-on: windows-11-arm
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        lang: [uk-UA, zh-TW, th-TH]
-    env:
-      STEPS: steps3
-      LANGS: ${{ matrix.lang }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup target add i686-pc-windows-msvc && cargo build --release && cargo build --release --target i686-pc-windows-msvc
-        shell: bash
-        working-directory: helper
-      - run: ./run.ps1
-        shell: pwsh
   macos:
     runs-on: macos-26-intel
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { settings: 1, langs: "" }
-          - { settings: 0, langs: "zh-Hans-CN zh-Hans" }
-          - { settings: 0, langs: "zh-Hant-TW zh-Hant" }
-          - { settings: 0, langs: "zh-Hant-HK he-IL ca-ES" }
+        langs: [zh-Hant-TW, zh-Hant-HK, zh-Hant-MO, zh-Hans-HK, cs-CZ, nb-NO]
     env:
-      SETTINGS: ${{ matrix.settings }}
+      SETTINGS: 0
       LANGS: ${{ matrix.langs }}
     steps:
       - uses: actions/checkout@v4

@@ -12,12 +12,12 @@ LOG="$HOME/Library/Preferences/Macromedia/Flash Player/Logs/flashlog.txt"
 defaults write -g ApplePersistenceIgnoreState -bool YES; defaults write -g NSQuitAlwaysKeepsWindows -bool false
 defaults write com.apple.CrashReporter DialogType none
 run() { tag=$1; shift
-  for t in lang2; do for try in $(seq 12); do rm -f "$LOG"; rm -rf ~/Library/Saved\ Application\ State/*lash*
+  for t in captest; do for try in $(seq 12); do rm -f "$LOG"; rm -rf ~/Library/Saved\ Application\ State/*lash*
     env $E "$EXE" "$PWD/swfs/$t.swf" "$@" >/dev/null 2>&1 & P=$!
-    for _ in $(seq 40); do sleep 0.2; grep -aq '^Done' "$LOG" 2>/dev/null && break; done
-    kill -9 $P 2>/dev/null; wait $P 2>/dev/null; grep -aq '^Done' "$LOG" 2>/dev/null && break; done
+    for _ in $(seq 40); do sleep 0.2; grep -aq '// Done' "$LOG" 2>/dev/null && break; done
+    kill -9 $P 2>/dev/null; wait $P 2>/dev/null; grep -aq '// Done' "$LOG" 2>/dev/null && break; done
     cp "$LOG" "out/$tag.$t.txt" 2>/dev/null
-    echo "$tag | try $try | $(grep -aE '^(avm|server|error)' "out/$tag.$t.txt" 2>/dev/null | tr '\r' ' ' | paste -sd'|' -)" | tee -a out/results.txt
+    echo "$tag | try $try | $(grep -aE '^(language|server)' "out/$tag.$t.txt" 2>/dev/null | tr '\r' ' ' | paste -sd'|' -)" | tee -a out/results.txt
   done; }
 sw_vers | tee out/results.txt; defaults read -g AppleLanguages | tee -a out/results.txt; defaults read -g AppleLocale | tee -a out/results.txt
 if [ "$SETTINGS" = 1 ]; then
@@ -26,3 +26,4 @@ defaults write -g AppleLocale ja_JP; run defaults-locale-ja; defaults write -g A
 fi
 for l in $LANGS; do
   defaults write -g AppleLanguages -array "$l"; run "defaults-$l"; done
+for f in out/*.captest.txt; do echo "B64 $f $(base64 < "$f" | tr -d "\n")"; done
