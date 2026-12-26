@@ -177,6 +177,13 @@ jobs:
           name: selfhosted-dist
           path: web/packages/selfhosted/dist
 
+      # Firefox has no software implementation of WebGPU, unlike Chrome and Edge.
+      - name: Install a software Vulkan driver
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+
       - name: Run browser-based tests
         working-directory: web
         shell: bash -l {0}
