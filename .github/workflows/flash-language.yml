@@ -9,32 +9,19 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+  packs:
+    runs-on: windows-11-arm
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
+        langs: ["en-GB,pt-PT,pt-BR", "he-IL,nb-NO,zh-TW", "uk-UA,ca-ES,es-MX", "sr-Latn-RS,da-DK,fr-CA", "th-TH,af-ZA,zh-CN"]
+    env:
+      STEPS: steps2
+      LANGS: ${{ matrix.langs }}
     steps:
       - uses: actions/checkout@v4
       - run: cargo build --release
         working-directory: helper
       - run: ./run.ps1
         shell: pwsh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lang-${{ matrix.os }}
-          path: out
-  macos:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash mac.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lang-macos-15
-          path: out

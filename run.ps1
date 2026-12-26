@@ -27,4 +27,4 @@ function Step($tag, [scriptblock]$do, [scriptblock]$undo) {
   if ($undo) { try { & $undo 2>&1 | Out-String | Add-Content out/commands.txt } catch { "$tag undo: $_" | Add-Content out/commands.txt } }
 }
 $desk = "HKCU:\Control Panel\Desktop"
-. ./steps.ps1
+. "./$env:STEPS.ps1"
