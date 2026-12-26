@@ -1,0 +1,35 @@
+Swf(
+    version: 5,
+    tags: [
+        // Rascal can only write strings as UTF-8, so define the others here.
+        DoAction(InlineBytes([
+            "96 10 00", // Push, 16 bytes
+            "00 6d 69 78 65 64 00", // "mixed"
+            "00 61 8c ea 62 96 7b 63 00", // a語b本c in Shift-JIS
+            "1d", // SetVariable
+
+            "96 1a 00", // Push, 26 bytes
+            "00 74 72 61 69 6c 69 6e 67 4c 65 74 74 65 72 73 00", // "trailingLetters"
+            "00 83 41 41 83 5c 5c 62 00", // アAソ\b in Shift-JIS
+            "1d", // SetVariable
+
+            "96 11 00", // Push, 17 bytes
+            "00 63 68 69 6e 65 73 65 00", // "chinese"
+            "00 61 b0 a1 62 b2 a8 00", // a啊b波 in GBK
+            "1d", // SetVariable
+
+            "96 14 00", // Push, 20 bytes
+            "00 6c 65 74 74 65 72 73 00", // "letters"
+            "00 61 5a 82 60 82 9a e9 c0 21 00", // aZＡｚ in Shift-JIS, éÀ! in Windows-1252
+            "1d", // SetVariable
+
+            "96 11 00", // Push, 17 bytes
+            "00 69 6e 63 6f 6d 70 6c 65 74 65 00", // "incomplete"
+            "00 61 62 e9 00", // abé in Windows-1252
+            "1d", // SetVariable
+            "00", // End
+        ])),
+        DoAction(Rascal(file: "test.as")),
+        ShowFrame,
+    ],
+)
