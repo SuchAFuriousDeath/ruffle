@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::{borrow::Cow, cell::Cell, sync::Arc};
 
+use crate::staging_belt::StagingBeltExt;
 use indexmap::IndexMap;
 use ruffle_render::bitmap::BitmapHandle;
 use ruffle_render::error::Error as BitmapError;
@@ -407,15 +408,8 @@ pub(super) fn run_pixelbender_shader_impl(
         },
     ];
 
-    let mut zeroed_out_of_range_mode_slice = staging_belt.write_buffer(
-        render_command_encoder,
-        &compiled_shader.zeroed_out_of_range_mode,
-        0,
-        NonZeroU64::new(std::mem::size_of::<f32>() as u64 * 4).unwrap(),
-    );
-
     // This would ideally be a single f32, but web requires at least 16 bytes
-    zeroed_out_of_range_mode_slice.copy_from_slice(bytemuck::cast_slice(&[match mode {
+    let zeroed_out_of_range_mode = match mode {
         // When a Shader is run via a ShaderJob, out-of-range texture sample coordinates
         // seem to be clamped to the edge of the texture (despite what the docs describe)
         ShaderMode::ShaderJob => [0.0f32, 0.0f32, 0.0f32, 0.0f32],
@@ -423,8 +417,13 @@ pub(super) fn run_pixelbender_shader_impl(
         // return transparent black (0.0, 0.0, 0.0, 0.0). This is easiest to observe with
         // BitmapData.applyFilter when the BitmapData destination is larger than the source.
         ShaderMode::Filter => [1.0f32, 1.0f32, 1.0f32, 1.0f32],
-    }]));
-    drop(zeroed_out_of_range_mode_slice);
+    };
+    staging_belt.write(
+        render_command_encoder,
+        &compiled_shader.zeroed_out_of_range_mode,
+        0,
+        bytemuck::cast_slice(&zeroed_out_of_range_mode),
+    );
 
     let mut texture_views: IndexMap<u8, TextureView> = Default::default();
 
@@ -587,20 +586,16 @@ pub(super) fn run_pixelbender_shader_impl(
                     res
                 };
 
-                let mut buffer_slice = staging_belt.write_buffer(
+                let data = match &value_vec {
+                    FloatOrInt::Float(v) => bytemuck::cast_slice(v),
+                    FloatOrInt::Int(v) => bytemuck::cast_slice(v),
+                };
+                staging_belt.write(
                     render_command_encoder,
                     buffer,
                     vec4_count as u64 * 4 * component_size_bytes,
-                    NonZeroU64::new(num_vec4s as u64 * 4 * component_size_bytes).unwrap(),
+                    data,
                 );
-                match value_vec {
-                    FloatOrInt::Float(v) => {
-                        buffer_slice.copy_from_slice(bytemuck::cast_slice(&v));
-                    }
-                    FloatOrInt::Int(v) => {
-                        buffer_slice.copy_from_slice(bytemuck::cast_slice(&v));
-                    }
-                }
             }
         }
     }

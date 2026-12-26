@@ -2,6 +2,7 @@ use crate::backend::RenderTargetMode;
 use crate::buffer_pool::TexturePool;
 use crate::descriptors::Descriptors;
 use crate::filters::{FilterSource, FilterVertex, VERTEX_BUFFERS_DESCRIPTION_FILTERS};
+use crate::staging_belt::StagingBeltExt;
 use crate::surface::target::CommandTarget;
 use crate::utils::SampleCountMap;
 use bytemuck::{Pod, Zeroable};
@@ -31,8 +32,6 @@ pub struct BlurFilter {
     pipeline_layout: wgpu::PipelineLayout,
     vertex_buffer: wgpu::Buffer,
     uniform_buffer: wgpu::Buffer,
-    vertices_size: wgpu::BufferSize,
-    uniform_size: wgpu::BufferSize,
     pipelines: SampleCountMap<OnceLock<wgpu::RenderPipeline>>,
 }
 
@@ -100,8 +99,6 @@ impl BlurFilter {
             vertex_buffer,
             uniform_buffer,
             bind_group_layout,
-            vertices_size: wgpu::BufferSize::new(vertices_size).expect("Definitely not zero."),
-            uniform_size: wgpu::BufferSize::new(uniform_size).expect("Definitely not zero."),
         }
     }
 
@@ -186,9 +183,12 @@ impl BlurFilter {
             draw_encoder,
         );
 
-        staging_belt
-            .write_buffer(draw_encoder, &self.vertex_buffer, 0, self.vertices_size)
-            .copy_from_slice(bytemuck::cast_slice(&[source.vertices()]));
+        staging_belt.write(
+            draw_encoder,
+            &self.vertex_buffer,
+            0,
+            bytemuck::cast_slice(&[source.vertices()]),
+        );
 
         let source_view = source.texture.create_view(&Default::default());
         let mut first = true;
@@ -266,9 +266,12 @@ impl BlurFilter {
                     last_offset,
                     last_weight,
                 };
-                staging_belt
-                    .write_buffer(draw_encoder, &self.uniform_buffer, 0, self.uniform_size)
-                    .copy_from_slice(bytemuck::cast_slice(&[uniform]));
+                staging_belt.write(
+                    draw_encoder,
+                    &self.uniform_buffer,
+                    0,
+                    bytemuck::cast_slice(&[uniform]),
+                );
 
                 self.render_with_uniform_buffers(
                     descriptors,

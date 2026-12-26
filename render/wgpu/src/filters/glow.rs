@@ -5,6 +5,7 @@ use crate::filters::blur::BlurFilter;
 use crate::filters::{
     FilterSource, FilterVertexWithBlur, VERTEX_BUFFERS_DESCRIPTION_FILTERS_WITH_BLUR,
 };
+use crate::staging_belt::StagingBeltExt;
 use crate::surface::target::CommandTarget;
 use crate::utils::SampleCountMap;
 use bytemuck::{Pod, Zeroable};
@@ -27,8 +28,6 @@ pub struct GlowFilter {
     pipeline_layout: wgpu::PipelineLayout,
     vertex_buffer: wgpu::Buffer,
     uniform_buffer: wgpu::Buffer,
-    vertices_size: wgpu::BufferSize,
-    uniform_size: wgpu::BufferSize,
     pipeline: SampleCountMap<OnceLock<wgpu::RenderPipeline>>,
 }
 
@@ -104,8 +103,6 @@ impl GlowFilter {
             vertex_buffer,
             uniform_buffer,
             bind_group_layout,
-            uniform_size: wgpu::BufferSize::new(uniform_size).expect("Definitely not zero."),
-            vertices_size: wgpu::BufferSize::new(vertices_size).expect("Definitely not zero."),
         }
     }
 
@@ -195,9 +192,11 @@ impl GlowFilter {
             RenderTargetMode::FreshWithColor(wgpu::Color::TRANSPARENT),
             draw_encoder,
         );
-        staging_belt
-            .write_buffer(draw_encoder, &self.uniform_buffer, 0, self.uniform_size)
-            .copy_from_slice(bytemuck::cast_slice(&[GlowUniform {
+        staging_belt.write(
+            draw_encoder,
+            &self.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&[GlowUniform {
                 color: [
                     f32::from(filter.color.r) / 255.0,
                     f32::from(filter.color.g) / 255.0,
@@ -208,12 +207,14 @@ impl GlowFilter {
                 inner: if filter.is_inner() { 1 } else { 0 },
                 knockout: if filter.is_knockout() { 1 } else { 0 },
                 composite_source: if filter.composite_source() { 1 } else { 0 },
-            }]));
-        staging_belt
-            .write_buffer(draw_encoder, &self.vertex_buffer, 0, self.vertices_size)
-            .copy_from_slice(bytemuck::cast_slice(&[
-                source.vertices_with_blur_offset(blur_offset)
-            ]));
+            }]),
+        );
+        staging_belt.write(
+            draw_encoder,
+            &self.vertex_buffer,
+            0,
+            bytemuck::cast_slice(&[source.vertices_with_blur_offset(blur_offset)]),
+        );
         let filter_group = descriptors
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {

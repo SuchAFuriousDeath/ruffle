@@ -9,6 +9,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use swf::{Rectangle, Twips};
 
+use crate::staging_belt::StagingBeltExt;
 use wgpu::util::StagingBelt;
 use wgpu::{
     BindGroup, BufferDescriptor, BufferUsages, COPY_BUFFER_ALIGNMENT, COPY_BYTES_PER_ROW_ALIGNMENT,
@@ -22,7 +23,6 @@ use crate::context3d::current_pipeline::{AGAL_FLOATS_PER_REGISTER, BoundTextureD
 use crate::descriptors::Descriptors;
 use crate::utils::supported_sample_count;
 
-use std::num::NonZeroU64;
 use std::rc::Rc;
 use std::sync::Arc;
 use tracing::instrument;
@@ -730,17 +730,12 @@ impl Context3D for WgpuContext3D {
                 let rounded_up_length = align_copy_buffer_size(data.len());
 
                 buffer.data[offset_bytes..(offset_bytes + data.len())].copy_from_slice(data);
-                self.buffer_staging_belt
-                    .write_buffer(
-                        &mut self.buffer_command_encoder,
-                        &buffer.buffer,
-                        rounded_down_offset as u64,
-                        NonZeroU64::new(rounded_up_length as u64).unwrap(),
-                    )
-                    .copy_from_slice(
-                        &buffer.data
-                            [rounded_down_offset..(rounded_down_offset + rounded_up_length)],
-                    );
+                self.buffer_staging_belt.write(
+                    &mut self.buffer_command_encoder,
+                    &buffer.buffer,
+                    rounded_down_offset as u64,
+                    &buffer.data[rounded_down_offset..(rounded_down_offset + rounded_up_length)],
+                );
             }
 
             Context3DCommand::UploadToVertexBuffer {
@@ -756,18 +751,15 @@ impl Context3D for WgpuContext3D {
                 let buffer: Rc<VertexBufferWrapper> =
                     Rc::<dyn Any>::downcast(buffer.clone()).unwrap();
 
-                // ActionScript can only work with 32-bit chunks of data, so our `write_buffer`
+                // ActionScript can only work with 32-bit chunks of data, so our `write`
                 // offset and size will always be a multiple of `COPY_BUFFER_ALIGNMENT` (4 bytes)
-                self.buffer_staging_belt
-                    .write_buffer(
-                        &mut self.buffer_command_encoder,
-                        &buffer.buffer,
-                        (start_vertex * (data32_per_vertex as usize) * std::mem::size_of::<f32>())
-                            as u64,
-                        NonZeroU64::new(data.len() as u64).unwrap(),
-                    )
-                    .slice(..data.len())
-                    .copy_from_slice(data);
+                self.buffer_staging_belt.write(
+                    &mut self.buffer_command_encoder,
+                    &buffer.buffer,
+                    (start_vertex * (data32_per_vertex as usize) * std::mem::size_of::<f32>())
+                        as u64,
+                    data,
+                );
             }
 
             Context3DCommand::SetRenderToTexture {
@@ -991,18 +983,16 @@ impl Context3D for WgpuContext3D {
                     * AGAL_FLOATS_PER_REGISTER
                     * std::mem::size_of::<f32>() as u64;
 
-                let mut buffer_view = self.buffer_staging_belt.write_buffer(
-                    &mut self.buffer_command_encoder,
-                    buffer,
-                    offset,
-                    NonZeroU64::new(std::mem::size_of_val(matrix_raw_data_column_major) as u64)
-                        .unwrap(),
-                );
                 // Despite what the docs claim, we copy in *column* major order, rather than *row* major order.
                 // See this code in OpenFL: https://github.com/openfl/openfl/blob/971a4c9e43b5472fd84d73920a2b7c1b3d8d9257/src/openfl/display3D/Context3D.hx#L1532-L1550
                 // When the 'transposedMatrix' flag is false, it copies data *directly* from matrix.rawData,
                 // which is stored in column-major order
-                buffer_view.copy_from_slice(matrix_raw_data_column_major.as_flattened());
+                self.buffer_staging_belt.write(
+                    &mut self.buffer_command_encoder,
+                    buffer,
+                    offset,
+                    matrix_raw_data_column_major.as_flattened(),
+                );
             }
             Context3DCommand::SetCulling { face } => {
                 self.current_pipeline.set_culling(face);

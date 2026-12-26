@@ -3,6 +3,7 @@ use crate::backend::RenderTargetMode;
 use crate::buffer_pool::TexturePool;
 use crate::descriptors::Descriptors;
 use crate::filters::{FilterSource, FilterVertex, VERTEX_BUFFERS_DESCRIPTION_FILTERS};
+use crate::staging_belt::StagingBeltExt;
 use crate::surface::target::CommandTarget;
 use crate::utils::SampleCountMap;
 use bytemuck::{Pod, Zeroable};
@@ -36,8 +37,6 @@ pub struct DisplacementMapFilter {
     pipeline_layout: wgpu::PipelineLayout,
     vertex_buffer: wgpu::Buffer,
     uniform_buffer: wgpu::Buffer,
-    vertices_size: wgpu::BufferSize,
-    uniform_size: wgpu::BufferSize,
     pipelines: SampleCountMap<OnceLock<wgpu::RenderPipeline>>,
 }
 
@@ -119,8 +118,6 @@ impl DisplacementMapFilter {
             vertex_buffer,
             uniform_buffer,
             bind_group_layout,
-            vertices_size: wgpu::BufferSize::new(vertices_size).expect("Definitely not zero."),
-            uniform_size: wgpu::BufferSize::new(uniform_size).expect("Definitely not zero."),
         }
     }
 
@@ -199,9 +196,11 @@ impl DisplacementMapFilter {
         let shader_component =
             |value| DisplacementMapFilterComponent::from_value(value).map_or(0, |c| c as u32);
 
-        staging_belt
-            .write_buffer(draw_encoder, &self.uniform_buffer, 0, self.uniform_size)
-            .copy_from_slice(bytemuck::cast_slice(&[DisplacementMapUniform {
+        staging_belt.write(
+            draw_encoder,
+            &self.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&[DisplacementMapUniform {
                 color: [
                     f32::from(filter.color.r) / 255.0,
                     f32::from(filter.color.g) / 255.0,
@@ -226,10 +225,14 @@ impl DisplacementMapFilter {
                 offset_y: filter.map_point.1 as f32,
                 viewscale_x: filter.viewscale_x,
                 viewscale_y: filter.viewscale_y,
-            }]));
-        staging_belt
-            .write_buffer(draw_encoder, &self.vertex_buffer, 0, self.vertices_size)
-            .copy_from_slice(bytemuck::cast_slice(&[source.vertices()]));
+            }]),
+        );
+        staging_belt.write(
+            draw_encoder,
+            &self.vertex_buffer,
+            0,
+            bytemuck::cast_slice(&[source.vertices()]),
+        );
         let filter_group = descriptors
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {

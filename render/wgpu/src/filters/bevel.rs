@@ -5,6 +5,7 @@ use crate::filters::blur::BlurFilter;
 use crate::filters::{
     FilterSource, FilterVertexWithDoubleBlur, VERTEX_BUFFERS_DESCRIPTION_FILTERS_WITH_DOUBLE_BLUR,
 };
+use crate::staging_belt::StagingBeltExt;
 use crate::surface::target::CommandTarget;
 use crate::utils::SampleCountMap;
 use bytemuck::{Pod, Zeroable};
@@ -28,8 +29,6 @@ pub struct BevelFilter {
     pipeline_layout: wgpu::PipelineLayout,
     vertex_buffer: wgpu::Buffer,
     uniform_buffer: wgpu::Buffer,
-    vertices_size: wgpu::BufferSize,
-    uniform_size: wgpu::BufferSize,
     pipeline: SampleCountMap<OnceLock<wgpu::RenderPipeline>>,
 }
 
@@ -105,8 +104,6 @@ impl BevelFilter {
             vertex_buffer,
             uniform_buffer,
             bind_group_layout,
-            uniform_size: wgpu::BufferSize::new(uniform_size).expect("Definitely not zero."),
-            vertices_size: wgpu::BufferSize::new(vertices_size).expect("Definitely not zero."),
         }
     }
 
@@ -216,9 +213,11 @@ impl BevelFilter {
         shadow_color[0] *= shadow_color[3];
         shadow_color[1] *= shadow_color[3];
         shadow_color[2] *= shadow_color[3];
-        staging_belt
-            .write_buffer(draw_encoder, &self.uniform_buffer, 0, self.uniform_size)
-            .copy_from_slice(bytemuck::cast_slice(&[BevelUniform {
+        staging_belt.write(
+            draw_encoder,
+            &self.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&[BevelUniform {
                 highlight_color,
                 shadow_color,
                 strength: filter.strength.to_f32(),
@@ -231,12 +230,14 @@ impl BevelFilter {
                 },
                 knockout: if filter.is_knockout() { 1 } else { 0 },
                 composite_source: 1,
-            }]));
-        staging_belt
-            .write_buffer(draw_encoder, &self.vertex_buffer, 0, self.vertices_size)
-            .copy_from_slice(bytemuck::cast_slice(&[
-                source.vertices_with_highlight_and_shadow(blur_offset)
-            ]));
+            }]),
+        );
+        staging_belt.write(
+            draw_encoder,
+            &self.vertex_buffer,
+            0,
+            bytemuck::cast_slice(&[source.vertices_with_highlight_and_shadow(blur_offset)]),
+        );
         let filter_group = descriptors
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
