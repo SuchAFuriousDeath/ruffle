@@ -9,9 +9,9 @@ const caps = { chrome: { browserName: "chrome", "goog:chromeOptions": { args: gp
 const b = await remote({ capabilities: caps, logLevel: "error" });
 console.log("RESULT browser", b.capabilities.browserName, b.capabilities.browserVersion);
 await b.url("http://localhost:4567/index.html?swf=cab.swf");
-console.log("RESULT adapter", await b.executeAsync((done) => { (async () => { if (!navigator.gpu) return "no navigator.gpu"; const a = await navigator.gpu.requestAdapter(); return a ? `yes: ${a.info?.vendor} ${a.info?.architecture} ${a.info?.description}` : "none"; })().then(done, (e) => done("error " + e)); }));
+console.log("RESULT adapter", await b.execute(async () => { try { if (!navigator.gpu) return "no navigator.gpu"; const a = await navigator.gpu.requestAdapter(); return a ? "yes: " + [a.info?.vendor, a.info?.architecture, a.info?.description].join(" ") : "none"; } catch (e) { return "error " + e; } }));
 for (let i = 1; i <= 5; i++) for (const lose of [false, true]) {
-    await b.url(`http://localhost:4567/index.html?swf=cab.swf${lose ? "&after=4" : ""}`); await b.pause(8000);
+    await b.url(`http://localhost:4567/index.html?swf=cab.swf${lose ? "&after=2" : ""}`); await b.pause(5000);
     const t = await b.execute(() => document.getElementById("log").textContent);
     const lines = t.split("\n").filter((l) => /Used renderer|device created|calling|device lost|PANIC|no WebGPU|called `Result/.test(l)).map((l) => l.trim().slice(0, 170));
     console.log(`RESULT round ${i} ${lose ? "LOSE" : "control"}: ${lines.join(" | ")}`);

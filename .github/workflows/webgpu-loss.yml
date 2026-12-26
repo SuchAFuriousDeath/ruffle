@@ -12,10 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: chrome, vulkan: no }
-          - { browser: edge, vulkan: no }
-          - { browser: firefox, vulkan: no }
-          - { browser: firefox, vulkan: yes }
+          - { browser: chrome, vulkan: false }
+          - { browser: edge, vulkan: false }
+          - { browser: firefox, vulkan: false }
+          - { browser: firefox, vulkan: true }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
