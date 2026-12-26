@@ -1,0 +1,56 @@
+num_ticks = 1
+
+[[compilers]]
+type = "Swfasm"
+source = "test.swfasm"
+target = "test.swf"
+
+[subtests.windows_en]
+known_failure = true
+output_path = "output.windows.en.txt"
+player_options = { platform = "windows", system_locale = "en-US" }
+
+[subtests.windows_ja]
+known_failure = true
+output_path = "output.windows.ja.txt"
+player_options = { platform = "windows", system_locale = "ja-JP" }
+
+[subtests.windows_zh_cn]
+known_failure = true
+output_path = "output.windows.zh_cn.txt"
+player_options = { platform = "windows", system_locale = "zh-CN" }
+
+[subtests.windows_ko]
+known_failure = true
+output_path = "output.windows.ko.txt"
+player_options = { platform = "windows", system_locale = "ko-KR" }
+
+[subtests.windows_zh_tw]
+known_failure = true
+output_path = "output.windows.zh_tw.txt"
+player_options = { platform = "windows", system_locale = "zh-TW" }
+
+[subtests.linux_en]
+known_failure = true
+output_path = "output.linux.en.txt"
+player_options = { platform = "linux", system_locale = "en-US" }
+
+[subtests.linux_ja]
+known_failure = true
+output_path = "output.linux.ja.txt"
+player_options = { platform = "linux", system_locale = "ja-JP" }
+
+[subtests.linux_zh_cn]
+known_failure = true
+output_path = "output.linux.zh_cn.txt"
+player_options = { platform = "linux", system_locale = "zh-CN" }
+
+[subtests.linux_ko]
+known_failure = true
+output_path = "output.linux.ko.txt"
+player_options = { platform = "linux", system_locale = "ko-KR" }
+
+[subtests.linux_zh_tw]
+known_failure = true
+output_path = "output.linux.zh_tw.txt"
+player_options = { platform = "linux", system_locale = "zh-TW" }
