@@ -42,10 +42,14 @@ if (!navigator.gpu) {
 }
 
 const info = console.log;
+let rendererLogged = false;
 console.log = (...args) => {
     const m = args.join(" ").match(/Used renderer: [\w-]+/);
-    if (m) log(m[0]);
     info.apply(console, args);
+    if (m && !rendererLogged) {
+        rendererLogged = true;
+        log(m[0]);
+    }
 };
 const error = console.error;
 console.error = (...args) => {
