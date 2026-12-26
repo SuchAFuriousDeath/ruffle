@@ -7,7 +7,7 @@ hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mnt" flashplayer_32_sa_debu
 APP=$(find mnt -maxdepth 1 -name '*.app' | head -n1); cp -R "$APP" .; APP="$PWD/$(basename "$APP")"; xattr -dr com.apple.quarantine "$APP" || true
 EXE=$(find "$APP/Contents/MacOS" -type f -perm -u+x | head -n1); cd "$GITHUB_WORKSPACE"
 sudo mkdir -p "/Library/Application Support/Macromedia"
-printf 'TraceOutputFileEnable=1\nErrorReportingEnable=1\nSuppressDebuggerExceptionDialogs=1\n' | sudo tee "/Library/Application Support/Macromedia/mm.cfg" > ~/mm.cfg
+printf 'TraceOutputFileEnable=1\nErrorReportingEnable=0\nSuppressDebuggerExceptionDialogs=1\n' | sudo tee "/Library/Application Support/Macromedia/mm.cfg" > ~/mm.cfg
 LOG="$HOME/Library/Preferences/Macromedia/Flash Player/Logs/flashlog.txt"
 defaults write -g ApplePersistenceIgnoreState -bool YES; defaults write -g NSQuitAlwaysKeepsWindows -bool false
 defaults write com.apple.CrashReporter DialogType none

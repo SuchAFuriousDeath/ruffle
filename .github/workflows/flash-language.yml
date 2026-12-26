@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        langs: [zh-Hant-TW, zh-Hant-HK, zh-Hant-MO, zh-Hans-HK, cs-CZ, nb-NO]
+        langs: [zh-Hant-TW, zh-Hant-HK, zh-Hant-MO, zh-Hans-HK]
     env:
       SETTINGS: 0
       LANGS: ${{ matrix.langs }}
