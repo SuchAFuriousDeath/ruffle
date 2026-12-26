@@ -1,6 +1,7 @@
 use crate::EmulatedPlatform;
 use crate::string::{WStr, WString};
 use crate::system_locale::SystemLocale;
+use encoding_rs::Encoding;
 use std::borrow::Cow;
 use std::ops::{Bound, Range, RangeBounds};
 
@@ -73,6 +74,25 @@ impl Codepage {
             "et" | "lt" | "lv" => Self::Windows1257,
             "vi" => Self::Windows1258,
             _ => Self::Windows1252,
+        }
+    }
+
+    pub fn encoding(self) -> &'static Encoding {
+        match self {
+            Self::Windows874 => encoding_rs::WINDOWS_874,
+            Self::ShiftJis => encoding_rs::SHIFT_JIS,
+            Self::Gbk => encoding_rs::GBK,
+            Self::EucKr => encoding_rs::EUC_KR,
+            Self::Big5 => encoding_rs::BIG5,
+            Self::Windows1250 => encoding_rs::WINDOWS_1250,
+            Self::Windows1251 => encoding_rs::WINDOWS_1251,
+            Self::Windows1252 => encoding_rs::WINDOWS_1252,
+            Self::Windows1253 => encoding_rs::WINDOWS_1253,
+            Self::Windows1254 => encoding_rs::WINDOWS_1254,
+            Self::Windows1255 => encoding_rs::WINDOWS_1255,
+            Self::Windows1256 => encoding_rs::WINDOWS_1256,
+            Self::Windows1257 => encoding_rs::WINDOWS_1257,
+            Self::Windows1258 => encoding_rs::WINDOWS_1258,
         }
     }
 

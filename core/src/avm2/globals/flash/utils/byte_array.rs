@@ -1,3 +1,4 @@
+use crate::EmulatedPlatform;
 use crate::avm2::Avm2StrRepresentable;
 use crate::avm2::Error;
 use crate::avm2::activation::Activation;
@@ -7,12 +8,17 @@ use crate::avm2::function::FunctionArgs;
 use crate::avm2::object::Object;
 use crate::avm2::parameters::ParametersExt;
 use crate::avm2::value::Value;
-use crate::string::AvmString;
-use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
+use crate::codepage::Codepage;
+use crate::string::{AvmString, WStr};
+use encoding_rs::{
+    EUC_JP, EUC_KR, EncoderResult, Encoding, GBK, ISO_8859_15, KOI8_R, UTF_8, UTF_16BE, UTF_16LE,
+    WINDOWS_1252,
+};
 use flash_lso::amf0::read::AMF0Decoder;
 use flash_lso::amf3::read::AMF3Decoder;
 use flash_lso::types::{AMFVersion, Element};
 use ruffle_wstr::WString;
+use std::borrow::Cow;
 
 pub use crate::avm2::object::byte_array_allocator;
 
@@ -636,6 +642,110 @@ pub fn write_short<'gc>(
     Ok(Value::Undefined)
 }
 
+/// Returns the encoding for a charset. If the charset is empty or unknown, it's
+/// the default encoding of the system.
+fn charset_encoding(activation: &Activation<'_, '_>, charset: &WStr) -> &'static Encoding {
+    let charset = charset.to_ascii_lowercase();
+    let charset = charset.to_utf8_lossy();
+
+    if let Some(encoding) = Encoding::for_label(charset.as_bytes()) {
+        return encoding;
+    }
+
+    match charset.as_ref() {
+        "cn-gb" | "gb2312-80" | "gb231280" => return GBK,
+        "koi8r" => return KOI8_R,
+        "latin9" => return ISO_8859_15,
+        "x-ansi" => return WINDOWS_1252,
+        "x-euc" => return EUC_JP,
+        "ks_c_5601" if activation.context.platform == EmulatedPlatform::Windows => return EUC_KR,
+        // TODO: Flash Player knows these, but encoding_rs doesn't. UTF-8 at least
+        // keeps all characters.
+        "johab" | "utf-7" | "x-chinese-cns" | "x-chinese-eten" | "x-mac-chinesesimp"
+        | "x-mac-chinesetrad" | "x-mac-japanese" | "x-mac-korean" => return UTF_8,
+        // TODO: Flash Player also knows some charsets with one byte per character
+        // that encoding_rs doesn't, e.g. "ibm437".
+        _ => {}
+    }
+
+    match activation.context.platform {
+        EmulatedPlatform::Windows => {
+            Codepage::for_locale(activation.context.system_locale).encoding()
+        }
+        // TODO: Find out what macOS uses.
+        EmulatedPlatform::Linux | EmulatedPlatform::Macos => UTF_8,
+    }
+}
+
+/// TODO: For some characters the encoding doesn't have, Flash Player on Windows
+/// uses a similar one, e.g. "e" for "é" in Shift-JIS.
+///
+/// TODO: Find out what macOS writes for characters the encoding doesn't have.
+fn encode<'a>(
+    platform: EmulatedPlatform,
+    encoding: &'static Encoding,
+    string: &'a str,
+) -> Cow<'a, [u8]> {
+    let (encoded, _, has_unmappable) = encoding.encode(string);
+
+    if !has_unmappable {
+        return encoded;
+    }
+
+    if platform == EmulatedPlatform::Linux {
+        return string.as_bytes().into();
+    }
+
+    let mut encoder = encoding.output_encoding().new_encoder();
+    let mut bytes = Vec::new();
+    let mut rest = string;
+
+    loop {
+        bytes.reserve(
+            encoder
+                .max_buffer_length_from_utf8_without_replacement(rest.len())
+                .unwrap_or(rest.len()),
+        );
+
+        let (result, read) =
+            encoder.encode_from_utf8_to_vec_without_replacement(rest, &mut bytes, true);
+        rest = &rest[read..];
+
+        match result {
+            EncoderResult::InputEmpty => break,
+            EncoderResult::OutputFull => {}
+            EncoderResult::Unmappable(_) => bytes.push(b'?'),
+        }
+    }
+
+    bytes.into()
+}
+
+/// On Linux, the string ends before the first invalid byte.
+///
+/// TODO: Find out what other platforms use for invalid bytes.
+fn decode<'a>(
+    platform: EmulatedPlatform,
+    encoding: &'static Encoding,
+    bytes: &'a [u8],
+) -> Cow<'a, str> {
+    let (decoded, _, has_errors) = encoding.decode(bytes);
+
+    if !has_errors || platform != EmulatedPlatform::Linux {
+        return decoded;
+    }
+
+    let mut decoder = encoding.new_decoder();
+    let mut string = String::with_capacity(
+        decoder
+            .max_utf8_buffer_length_without_replacement(bytes.len())
+            .unwrap_or(decoded.len()),
+    );
+    let _ = decoder.decode_to_string_without_replacement(bytes, &mut string, true);
+
+    string.into()
+}
+
 pub fn write_multi_byte<'gc>(
     activation: &mut Activation<'_, 'gc>,
     this: Value<'gc>,
@@ -646,8 +756,7 @@ pub fn write_multi_byte<'gc>(
     if let Some(mut bytearray) = this.as_bytearray_mut() {
         let string = args.get_string_non_null(activation, 0, "value")?;
         let charset_label = args.get_string_non_null(activation, 1, "charSet")?;
-        let encoder =
-            Encoding::for_label(charset_label.to_utf8_lossy().as_bytes()).unwrap_or(UTF_8);
+        let encoder = charset_encoding(activation, &charset_label);
         let utf8 = string.to_utf8_lossy();
 
         // encoding_rs doesn't support encoding to UTF-16, so we have to handle it manually
@@ -661,10 +770,9 @@ pub fn write_multi_byte<'gc>(
                 };
                 bytes.extend_from_slice(&encoded);
             }
-            std::borrow::Cow::Owned(bytes)
+            Cow::Owned(bytes)
         } else {
-            let (encoded_bytes, _, _) = encoder.encode(&utf8);
-            encoded_bytes
+            encode(activation.context.platform, encoder, &utf8)
         };
 
         bytearray
@@ -689,9 +797,8 @@ pub fn read_multi_byte<'gc>(
             .read_bytes(len as usize)
             .map_err(|e| e.to_avm(activation))?;
 
-        let encoder =
-            Encoding::for_label(charset_label.to_utf8_lossy().as_bytes()).unwrap_or(UTF_8);
-        let (decoded_str, _, _) = encoder.decode(bytes);
+        let encoder = charset_encoding(activation, &charset_label);
+        let decoded_str = decode(activation.context.platform, encoder, bytes);
 
         // Flash cuts off the string at the first null character (after checking that
         // the original length fits in the ByteArray)
