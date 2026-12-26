@@ -22,7 +22,7 @@ function Run($tag, $acp) {
   Copy-Item $exe "$d\flash.exe"; Copy-Item $helper "$d\helper.exe"
   if ($acp) { foreach ($n in "flash", "helper") { Manifest $acp | Set-Content -NoNewline "$d\$n.exe.manifest" } }
   "${tag}: $(& "$d\helper.exe")" | Tee-Object -Append out/helper.txt
-  foreach ($t in "zz_labels") {
+  foreach ($t in "bytearray_multibyte_locale") {
     Remove-Item $log -ErrorAction SilentlyContinue
     $p = Start-Process "$d\flash.exe" -ArgumentList "`"$((Resolve-Path "swfs/$t.swf").Path)`"" -PassThru
     $last = -1; $idle = 0
@@ -43,4 +43,7 @@ $bytes = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($helper))
 & $helper table > out/table.txt
 Run "en" $null
 Run "ja" "ja-JP"
+Run "zh_cn" "zh-CN"
+Run "ko" "ko-KR"
+Run "zh_tw" "zh-TW"
 Get-Content out/helper.txt
