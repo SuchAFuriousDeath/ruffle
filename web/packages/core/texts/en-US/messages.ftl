@@ -4,6 +4,9 @@ message-cant-embed =
 message-restored-from-bfcache =
     Your browser restored this Flash content from a previous session.
     To start fresh, reload the page.
+message-device-lost =
+    This Flash content stopped because your browser lost access to the graphics card.
+    To start it again, reload the page.
 panic-title = Something went wrong :(
 more-info = More info
 run-anyway = Run anyway

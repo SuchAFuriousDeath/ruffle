@@ -663,6 +663,7 @@ export class InnerPlayer {
      */
     private async ensureFreshInstance(): Promise<void> {
         this.destroy();
+        this.container.querySelector("#message-overlay")?.remove();
 
         if (
             this.loadedConfig &&
@@ -780,6 +781,11 @@ export class InnerPlayer {
                 }, 200);
             });
             this.container.style.visibility = "";
+        }
+
+        if (!this.instance) {
+            // The graphics device was lost in the meantime.
+            return;
         }
 
         this.unmuteAudioContext();
@@ -993,18 +999,22 @@ export class InnerPlayer {
 
             await this.ensureFreshInstance();
 
+            if (!this.instance) {
+                return;
+            }
+
             if ("url" in options) {
                 console.log(`Loading SWF file ${options.url}`);
                 this.swfUrl = new URL(options.url, document.baseURI);
 
-                this.instance!.stream_from(
+                this.instance.stream_from(
                     this.swfUrl.href,
                     sanitizeParameters(options.parameters),
                 );
             } else if ("data" in options) {
                 console.log("Loading SWF data");
                 delete this.swfUrl;
-                this.instance!.load_data(
+                this.instance.load_data(
                     new Uint8Array(options.data),
                     sanitizeParameters(options.parameters),
                     options.swfFileName || "movie.swf",
@@ -2241,6 +2251,20 @@ export class InnerPlayer {
         ) {
             messageOverlay.parentNode!.removeChild(messageOverlay);
         }
+    }
+
+    /**
+     * Stop the content and inform the user that the browser took the graphics device away.
+     */
+    protected displayDeviceLostMessage(): void {
+        this.destroy();
+        this.hideSplashScreen();
+        this.playButton.style.display = "none";
+        this.unmuteOverlay.style.display = "none";
+        this.displayMessageOrElement(
+            textAsParagraphs("message-device-lost"),
+            true,
+        );
     }
 
     /**

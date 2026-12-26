@@ -20,6 +20,8 @@ use ruffle_core::context_menu::ContextMenuCallback;
 use ruffle_core::events::{GamepadButton, MouseButton, MouseWheelDelta, TextControlCode};
 use ruffle_core::tag_utils::SwfMovieData;
 use ruffle_core::{FloatDuration, Player, PlayerEvent, StaticCallstack, ViewportDimensions};
+#[cfg(any(feature = "webgpu", feature = "wgpu-webgl"))]
+use ruffle_render_wgpu::{backend::WgpuRenderBackend, target::SwapChainTarget};
 use ruffle_web_common::JsResult;
 use serde::Serialize;
 use slotmap::{SlotMap, new_key_type};
@@ -174,6 +176,10 @@ unsafe extern "C" {
 
     #[wasm_bindgen(method, js_name = "displayRestoredFromBfcacheMessage")]
     fn display_restored_from_bfcache_message(this: &JavascriptPlayer);
+
+    #[cfg(any(feature = "webgpu", feature = "wgpu-webgl"))]
+    #[wasm_bindgen(method, js_name = "displayDeviceLostMessage")]
+    fn display_device_lost_message(this: &JavascriptPlayer);
 
     #[wasm_bindgen(method, js_name = "displayMessage")]
     fn display_message(this: &JavascriptPlayer, message: &str);
@@ -903,10 +909,44 @@ impl RuffleHandle {
             ));
         })?;
 
+        #[cfg(any(feature = "webgpu", feature = "wgpu-webgl"))]
+        ruffle.set_up_device_lost_handler()?;
+
         // Set initial timestamp and do initial tick to start animation loop.
         ruffle.tick(0.0);
 
         Ok(ruffle)
+    }
+
+    #[cfg(any(feature = "webgpu", feature = "wgpu-webgl"))]
+    fn set_up_device_lost_handler(self) -> Result<(), RuffleInstanceError> {
+        self.with_core_mut(|core| {
+            let Some(renderer) =
+                <dyn Any>::downcast_ref::<WgpuRenderBackend<SwapChainTarget>>(core.renderer())
+            else {
+                return;
+            };
+
+            let device = &renderer.descriptors().device;
+            device.set_device_lost_callback(move |reason, message| {
+                tracing::error!("The graphics device was lost ({reason:?}): {message}");
+
+                // The instance may be in use here, and the JS player may not have
+                // received it yet, so it can't be removed right away. A microtask
+                // would still be too early for the latter.
+                let callback = Closure::once_into_js(move || {
+                    if let Ok(instance) = self.remove_instance() {
+                        instance.js_player.display_device_lost_message();
+                    }
+                });
+
+                if let Some(window) = web_sys::window() {
+                    window
+                        .set_timeout_with_callback(callback.unchecked_ref())
+                        .warn_on_error();
+                }
+            });
+        })
     }
 
     fn get_shadow_host(element: &HtmlElement) -> Option<HtmlElement> {
