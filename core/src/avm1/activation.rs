@@ -6,7 +6,7 @@ use crate::avm1::runtime::skip_actions;
 use crate::avm1::scope::{Scope, ScopeClass};
 use crate::avm1::{ArrayBuilder, Object, Value, fscommand, globals, scope};
 use crate::backend::navigator::{NavigationMethod, Request};
-use crate::codepage::Codepage;
+use crate::codepage::{Characters, Codepage, unit_to_byte};
 use crate::context::UpdateContext;
 use crate::display_object::{
     DisplayObject, DisplayObjectContainer, GotoInfo, MovieClip, StopOrPlay, TDisplayObject,
@@ -21,9 +21,11 @@ use crate::{avm_error, avm_warn};
 use gc_arena::{Gc, Mutation};
 use indexmap::IndexMap;
 use ruffle_macros::istr;
+use std::borrow::Cow;
 use std::cell::Cell;
-use std::cmp::min;
+use std::cmp::{Ordering, min};
 use std::fmt;
+use swf::SwfStr;
 use swf::avm1::read::Reader;
 use swf::avm1::types::*;
 use url::form_urlencoded;
@@ -720,12 +722,17 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         // In SWF6+, this operates on UTF-16 code units.
         // In SWF5 and below, this operates on bytes, regardless of the locale encoding.
         let char_code = self.context.avm1.pop().coerce_to_u16(self)?;
-        let result = match char_code {
-            0 => WString::default(),
-            c if self.swf_version() < 6 || char::try_from(c as u32).is_ok() => {
-                WString::from_unit(c)
+        let result = if self.swf_version() < 6 {
+            match char_code as u8 {
+                0 => WString::default(),
+                byte => self.decode_bytes(&[byte]),
             }
-            _ => WString::from_unit(char::REPLACEMENT_CHARACTER as u16),
+        } else {
+            match char_code {
+                0 => WString::default(),
+                c if char::try_from(u32::from(c)).is_ok() => WString::from_unit(c),
+                _ => WString::from_unit(char::REPLACEMENT_CHARACTER as u16),
+            }
         };
         self.context
             .avm1
@@ -740,11 +747,17 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         let val = self.context.avm1.pop();
         let s = val.coerce_to_string(self)?;
         let char_code = s.get(0).unwrap_or(0);
-        // Unpaired surrogate characters should return the code point for the replacement character.
-        // Try to convert the code unit back to a character, which will fail if this is invalid UTF-16 (unpaired surrogate).
-        // TODO: Should this happen in SWF5 and below?
-        let c = crate::string::utils::utf16_code_unit_to_char(char_code);
-        self.context.avm1.push(u32::from(c).into());
+        let result = if self.swf_version() < 6
+            && let Some(byte) = unit_to_byte(char_code)
+        {
+            byte.into()
+        } else {
+            // Unpaired surrogate characters should return the code point for the replacement character.
+            // Try to convert the code unit back to a character, which will fail if this is invalid UTF-16 (unpaired surrogate).
+            // TODO: Should this happen in SWF5 and below?
+            u32::from(crate::string::utils::utf16_code_unit_to_char(char_code))
+        };
+        self.context.avm1.push(result.into());
         Ok(FrameControl::Continue)
     }
 
@@ -928,11 +941,14 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         &mut self,
         action: ConstantPoolStrings,
     ) -> Result<FrameControl<'gc>, Error<'gc>> {
-        let encoding = self.encoding();
         let mut didnt_warn = true;
         let constants = action
             .map(|s| match s {
-                Ok(s) => self.strings().intern_wstr(s.decode(encoding)).into(),
+                Ok(s) => {
+                    let s = self.decode_string(s);
+
+                    self.strings().intern_wstr(s).into()
+                }
                 // Newest Flash Player exits on truncated constant pools. However, older versions
                 // (FP9 and FP10) accept them, and will replace missing entries by `Value::Number(0)`.
                 // We follow the older, more lenient behavior.
@@ -966,35 +982,34 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         action: DefineFunction2,
         parent_data: &SwfSlice,
     ) -> Result<FrameControl<'gc>, Error<'gc>> {
-        let swf_version = self.swf_version();
         let func_data = parent_data.to_unbounded_subslice(action.actions);
         let constant_pool = self.constant_pool();
         let bc = self.base_clip.object1_or_bare(self.gc());
+        // `base_clip` is usually a living `MovieClip`, so this can't fail most of the time.
+        let base_clip = MovieClipReference::try_from_stage_object(self, bc).unwrap_or_else(|| {
+            // TODO: Can the base clip ever be something else besides the root
+            // when `scope.class()` is `Global`? If not, then we can just fall
+            // back to `base_clip.path()` for both of these cases.
+            if self.scope.class() == ScopeClass::Global {
+                // The playerglobal doesn't have any movie clips,
+                // so we need to fall back to "something" for this.
+                MovieClipReference::from_path(self.gc(), WStr::from_units(b"_root"))
+            } else if self.base_clip.as_avm1_button().is_some() {
+                // It's possible to get here from a button being inside
+                // another button, in which case functions run relative
+                // to the parent button.
+                MovieClipReference::from_path(self.gc(), &self.base_clip.path())
+            } else {
+                panic!("No base clip for function")
+            }
+        });
         let func = Avm1Function::from_swf_function(
-            self.gc(),
-            swf_version,
+            self,
             func_data,
             action,
             self.scope(),
             constant_pool,
-            // `base_clip` is usually a living `MovieClip`, so this can't fail most of the time.
-            MovieClipReference::try_from_stage_object(self, bc).unwrap_or_else(|| {
-                // TODO: Can the base clip ever be something else besides the root
-                // when `scope.class()` is `Global`? If not, then we can just fall
-                // back to `base_clip.path()` for both of these cases.
-                if self.scope.class() == ScopeClass::Global {
-                    // The playerglobal doesn't have any movie clips,
-                    // so we need to fall back to "something" for this.
-                    MovieClipReference::from_path(self.gc(), WStr::from_units(b"_root"))
-                } else if self.base_clip.as_avm1_button().is_some() {
-                    // It's possible to get here from a button being inside
-                    // another button, in which case functions run relative
-                    // to the parent button.
-                    MovieClipReference::from_path(self.gc(), &self.base_clip.path())
-                } else {
-                    panic!("No base clip for function")
-                }
-            }),
+            base_clip,
         );
         let name = func.name();
         let prototype = Object::new(&self.context.strings, Some(self.prototypes().object));
@@ -1711,19 +1726,21 @@ impl<'a, 'gc> Activation<'a, 'gc> {
 
     fn action_mb_ascii_to_char(&mut self) -> Result<FrameControl<'gc>, Error<'gc>> {
         // In SWF6+, this operates on UTF-16 code units.
-        // TODO: In SWF5 and below, this operates on locale-dependent characters.
-        let char_code: u32 = self.context.avm1.pop().coerce_to_u16(self)?.into();
-        let result = if char_code != 0 {
+        // In SWF5 and below, this operates on locale-dependent characters.
+        let char_code = self.context.avm1.pop().coerce_to_u16(self)?;
+        let result = if self.swf_version() < 6 {
+            self.decode_character_codes(&[char_code])
+        } else if char_code != 0 {
             // Unpaired surrogates turn into replacement char.
-            char::try_from(char_code)
-                .unwrap_or(char::REPLACEMENT_CHARACTER)
-                .to_string()
+            let c = char::try_from(u32::from(char_code)).unwrap_or(char::REPLACEMENT_CHARACTER);
+
+            WString::from_char(c)
         } else {
-            String::default()
+            WString::default()
         };
         self.context
             .avm1
-            .push(AvmString::new_utf8(self.gc(), result).into());
+            .push(AvmString::new(self.gc(), result).into());
         Ok(FrameControl::Continue)
     }
 
@@ -1733,15 +1750,15 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         // In SWF5 and below, this operates on locale-dependent characters.
         let val = self.context.avm1.pop();
         let s = val.coerce_to_string(self)?;
-        let char_code = s.get(0).unwrap_or(0);
-        let c = if self.swf_version() < 6 {
-            char::from(char_code as u8)
+        let char_code = self.characters(&s).code(0).unwrap_or(0);
+        let result = if self.swf_version() < 6 {
+            char_code.into()
         } else {
             // Unpaired surrogate characters should return the code point for the replacement character.
             // Try to convert the code unit back to a character, which will fail if this is invalid UTF-16 (unpaired surrogate).
-            crate::string::utils::utf16_code_unit_to_char(char_code)
+            u32::from(crate::string::utils::utf16_code_unit_to_char(char_code))
         };
-        self.context.avm1.push(u32::from(c).into());
+        self.context.avm1.push(result.into());
         Ok(FrameControl::Continue)
     }
 
@@ -1758,13 +1775,14 @@ impl<'a, 'gc> Activation<'a, 'gc> {
 
         let val = self.context.avm1.pop();
         let s = val.coerce_to_string(self)?;
+        let characters = self.characters(&s);
 
         let end = len
             .and_then(|l| start.checked_add(l))
-            .filter(|l| *l <= s.len())
-            .unwrap_or_else(|| s.len());
+            .filter(|l| *l <= characters.len())
+            .unwrap_or_else(|| characters.len());
 
-        let result = &s[start.min(end)..end];
+        let result = characters.slice(start.min(end)..end);
         self.context
             .avm1
             .push(AvmString::new(self.gc(), result).into());
@@ -1773,7 +1791,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
 
     fn action_mb_string_length(&mut self) -> Result<FrameControl<'gc>, Error<'gc>> {
         let val = self.context.avm1.pop().coerce_to_string(self)?;
-        let len = self.character_count(&val);
+        let len = self.characters(&val).len();
         self.context.avm1.push(Value::from_usize_lossy(len));
         Ok(FrameControl::Continue)
     }
@@ -1922,7 +1940,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
                 SwfValue::Int(v) => v.into(),
                 SwfValue::Float(v) => v.into(),
                 SwfValue::Double(v) => v.into(),
-                SwfValue::Str(v) => AvmString::new(self.gc(), v.decode(self.encoding())).into(),
+                SwfValue::Str(v) => AvmString::new(self.gc(), self.decode_string(v)).into(),
                 SwfValue::Register(v) => self.current_register(v),
                 SwfValue::ConstantPool(i) => {
                     if let Some(value) = self.constant_pool().get(i as usize) {
@@ -2191,7 +2209,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         // AS1 strcmp
         let a = self.context.avm1.pop().coerce_to_string(self)?;
         let b = self.context.avm1.pop().coerce_to_string(self)?;
-        let result = b == a;
+        let result = self.string_compare(&b, &a).is_eq();
         self.context.avm1.push(result.into()); // Diverges from spec: returns a boolean even in SWF 4
         Ok(FrameControl::Continue)
     }
@@ -2213,7 +2231,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
             .filter(|l| *l <= s.len())
             .unwrap_or_else(|| s.len());
 
-        let result = &s[start.min(end)..end];
+        let result = self.without_incomplete_character(&s[start.min(end)..end]);
         self.context
             .avm1
             .push(AvmString::new(self.gc(), result).into());
@@ -2224,7 +2242,9 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         // AS1 strcmp
         let a = self.context.avm1.pop();
         let b = self.context.avm1.pop();
-        let result = b.coerce_to_string(self)?.gt(&a.coerce_to_string(self)?);
+        let b = b.coerce_to_string(self)?;
+        let a = a.coerce_to_string(self)?;
+        let result = self.string_compare(&b, &a).is_gt();
         self.context.avm1.push(result.into());
         Ok(FrameControl::Continue)
     }
@@ -2234,7 +2254,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         // In SWF6+, this is the same as String.length (returns number of UTF-16 code units).
         // In SWF5 and below, this returns the byte length, even though the encoding is locale-dependent.
         let val = self.context.avm1.pop().coerce_to_string(self)?;
-        let len = self.code_unit_count(&val);
+        let len = self.without_incomplete_character(&val).len();
         self.context.avm1.push(Value::from_usize_lossy(len));
         Ok(FrameControl::Continue)
     }
@@ -2243,7 +2263,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         // AS1 strcmp
         let a = self.context.avm1.pop().coerce_to_string(self)?;
         let b = self.context.avm1.pop().coerce_to_string(self)?;
-        let result = b.lt(&a);
+        let result = self.string_compare(&b, &a).is_lt();
         self.context.avm1.push(result.into()); // Diverges from spec: returns a boolean even in SWF 4
         Ok(FrameControl::Continue)
     }
@@ -2366,7 +2386,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
 
             match catch_vars {
                 CatchVar::Var(name) => {
-                    let name = AvmString::new(activation.gc(), name.decode(activation.encoding()));
+                    let name = AvmString::new(activation.gc(), activation.decode_string(name));
                     activation.set_variable(name, value.to_owned())?
                 }
                 CatchVar::Register(id) => activation.set_current_register(*id, value.to_owned()),
@@ -3065,26 +3085,73 @@ impl<'a, 'gc> Activation<'a, 'gc> {
         Codepage::for_locale(self.context.system_locale)
     }
 
-    /// Returns the number of characters in a string.
-    /// For SWF version 6 and higher, these are UTF-16 code units.
-    /// For SWF version 5 and lower, they are locale-dependent.
-    pub fn character_count(&self, string: &WStr) -> usize {
-        if self.swf_version() < 6 {
-            self.codepage()
-                .character_count(self.context.platform, string)
+    /// Decodes a string from the SWF.
+    pub fn decode_string<'s>(&self, string: &'s SwfStr) -> Cow<'s, WStr> {
+        let string = string.decode(self.encoding());
+        let complete = self.without_incomplete_character(&string);
+
+        if complete.len() == string.len() {
+            string
         } else {
-            string.len()
+            Cow::Owned(complete.into())
         }
     }
 
-    /// Returns the number of code units in a string.
-    /// For SWF version 6 and higher, these are UTF-16 code units.
-    /// For SWF version 5 and lower, they are bytes in a locale-dependent encoding.
-    fn code_unit_count(&self, string: &WStr) -> usize {
+    /// Creates a string for SWF version 5 or lower.
+    pub fn decode_bytes(&self, bytes: &[u8]) -> WString {
+        self.codepage().decode(self.context.platform, bytes)
+    }
+
+    /// Creates a string for SWF version 5 or lower. Codes above 255 are two
+    /// bytes, the high one comes first. The string ends at the first zero byte,
+    /// apart from the high ones.
+    pub fn decode_character_codes(&self, codes: &[u16]) -> WString {
+        let bytes: Vec<u8> = codes
+            .iter()
+            .flat_map(|code| {
+                let [high, low] = code.to_be_bytes();
+
+                [(high != 0).then_some(high), Some(low)]
+            })
+            .flatten()
+            .take_while(|&byte| byte != 0)
+            .collect();
+
+        self.decode_bytes(&bytes)
+    }
+
+    /// For SWF version 5 and lower, removes the last byte of a string if it's
+    /// the first byte of a two-byte character.
+    fn without_incomplete_character<'s>(&self, string: &'s WStr) -> &'s WStr {
         if self.swf_version() < 6 {
-            self.codepage().byte_count(self.context.platform, string)
+            self.codepage()
+                .without_incomplete_character(self.context.platform, string)
         } else {
-            string.len()
+            string
+        }
+    }
+
+    /// Returns the characters of a string.
+    /// For SWF version 6 and higher, these are UTF-16 code units.
+    /// For SWF version 5 and lower, they are locale-dependent.
+    pub fn characters<'s>(&self, string: &'s WStr) -> Characters<'s> {
+        if self.swf_version() < 6 {
+            self.codepage().characters(self.context.platform, string)
+        } else {
+            Characters::from_code_units(string)
+        }
+    }
+
+    /// Compares strings the way the string actions (`eq`, `lt`, `gt`) do.
+    /// For SWF version 5 and lower, only the last byte of each character counts.
+    fn string_compare(&self, a: &WStr, b: &WStr) -> Ordering {
+        if self.swf_version() < 6 {
+            let a = self.characters(a);
+            let b = self.characters(b);
+
+            a.last_bytes().cmp(b.last_bytes())
+        } else {
+            a.cmp(b)
         }
     }
 

@@ -1,7 +1,8 @@
 use crate::EmulatedPlatform;
-use crate::string::WStr;
+use crate::string::{WStr, WString};
 use crate::system_locale::SystemLocale;
-use std::iter;
+use std::borrow::Cow;
+use std::ops::{Bound, Range, RangeBounds};
 
 /// The encoding Flash Player uses for some of the text that isn't Unicode. It
 /// depends on the locale of the system.
@@ -75,51 +76,81 @@ impl Codepage {
         }
     }
 
-    /// The number of characters in a string from SWF 5 or older.
-    pub fn character_count(self, platform: EmulatedPlatform, string: &WStr) -> usize {
-        if !self.is_multi_byte() {
-            return string.len();
-        }
-
-        self.characters(platform, string).count()
-    }
-
-    /// The number of bytes in a string from SWF 5 or older, not counting an
-    /// incomplete character at the end.
-    pub fn byte_count(self, platform: EmulatedPlatform, string: &WStr) -> usize {
-        if !self.is_multi_byte() {
-            return string.len();
-        }
-
-        self.characters(platform, string).map(WStr::len).sum()
-    }
-
-    /// Splits a string into its one-byte and two-byte characters, assuming that
-    /// it has one code unit per byte.
+    /// Splits a string from SWF 5 or older into its one-byte and two-byte
+    /// characters, assuming that it has one code unit per byte.
     ///
     /// Only the first byte decides how long a character is. If the string ends
     /// after the first byte of a two-byte character, that byte is left out.
     ///
-    /// TODO: Flash Player already removes that byte when it creates the string.
-    ///
-    /// TODO: Some strings don't have one code unit per byte: the ones created by
-    /// `mbchr`, and the ones that come from SWF 6 or newer. Flash Player's
-    /// results for the latter match counting the bytes of the string in UTF-8.
-    fn characters(self, platform: EmulatedPlatform, string: &WStr) -> impl Iterator<Item = &WStr> {
-        let mut rest = string;
-
-        iter::from_fn(move || {
-            let len = if self.is_lead_byte(platform, rest.get(0)?) {
-                2
-            } else {
-                1
+    /// TODO: Strings that come from SWF 6 or newer don't have one code unit per
+    /// byte. Flash Player's results for them match using the bytes of the string
+    /// in UTF-8.
+    pub fn characters(self, platform: EmulatedPlatform, string: &WStr) -> Characters<'_> {
+        if !self.is_multi_byte() || !string.iter().any(|unit| self.is_lead_byte(platform, unit)) {
+            return Characters {
+                string,
+                codes: CharacterCodes::Bytes,
             };
+        }
 
-            let (character, tail) = rest.split_at_checked(len)?;
-            rest = tail;
+        let mut codes = WString::with_capacity(string.len(), true);
+        let mut offsets = vec![0];
+        let mut units = string.iter();
 
-            Some(character)
-        })
+        while let Some(unit) = units.next() {
+            let code = byte_or_unit(unit);
+
+            if self.is_lead_byte(platform, unit) {
+                let Some(trail) = units.next() else {
+                    break;
+                };
+
+                codes.push((code << 8) | (byte_or_unit(trail) & 0xFF));
+            } else {
+                codes.push(code);
+            }
+
+            offsets.push(string.len() - units.len());
+        }
+
+        Characters {
+            string,
+            codes: CharacterCodes::MultiByte { codes, offsets },
+        }
+    }
+
+    /// Creates a string for SWF 5 or older.
+    pub fn decode(self, platform: EmulatedPlatform, bytes: &[u8]) -> WString {
+        let string: WString = bytes.iter().copied().map(byte_to_unit).collect();
+        let complete = self.without_incomplete_character(platform, &string);
+
+        if complete.len() == string.len() {
+            string
+        } else {
+            complete.into()
+        }
+    }
+
+    /// Removes the last byte of a string from SWF 5 or older if it's the first
+    /// byte of a two-byte character.
+    pub fn without_incomplete_character(self, platform: EmulatedPlatform, string: &WStr) -> &WStr {
+        let ends_with_lead_byte = string
+            .iter()
+            .next_back()
+            .is_some_and(|unit| self.is_lead_byte(platform, unit));
+
+        if ends_with_lead_byte {
+            let characters = self.characters(platform, string);
+
+            characters.slice(..)
+        } else {
+            string
+        }
+    }
+
+    /// Whether some of the characters are two bytes long.
+    fn is_multi_byte(self) -> bool {
+        matches!(self, Self::ShiftJis | Self::Gbk | Self::EucKr | Self::Big5)
     }
 
     /// Whether this is the first byte of a two-byte character.
@@ -141,48 +172,186 @@ impl Codepage {
             _ => false,
         }
     }
+}
 
-    /// Whether some of the characters are two bytes long.
-    fn is_multi_byte(self) -> bool {
-        matches!(self, Self::ShiftJis | Self::Gbk | Self::EucKr | Self::Big5)
+/// The characters of a string.
+pub struct Characters<'a> {
+    string: &'a WStr,
+    codes: CharacterCodes,
+}
+
+enum CharacterCodes {
+    /// Every character is a code unit.
+    CodeUnits,
+    /// Every character is a byte, and has one code unit.
+    Bytes,
+    /// Some characters are two bytes long.
+    MultiByte {
+        codes: WString,
+        /// The code unit each character starts at, and the end of the last one.
+        offsets: Vec<usize>,
+    },
+}
+
+impl<'a> Characters<'a> {
+    /// In SWF 6 and newer, the characters are the code units.
+    pub fn from_code_units(string: &'a WStr) -> Self {
+        Self {
+            string,
+            codes: CharacterCodes::CodeUnits,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        match &self.codes {
+            CharacterCodes::CodeUnits | CharacterCodes::Bytes => self.string.len(),
+            CharacterCodes::MultiByte { codes, .. } => codes.len(),
+        }
+    }
+
+    /// The code of a character. For two-byte characters, the first byte is the
+    /// high one.
+    pub fn code(&self, index: usize) -> Option<u16> {
+        match &self.codes {
+            CharacterCodes::CodeUnits => self.string.get(index),
+            CharacterCodes::Bytes => self.string.get(index).map(byte_or_unit),
+            CharacterCodes::MultiByte { codes, .. } => codes.get(index),
+        }
+    }
+
+    /// The codes of all characters.
+    pub fn codes(&self) -> impl Iterator<Item = u16> {
+        let (string, is_bytes) = match &self.codes {
+            CharacterCodes::CodeUnits => (self.string, false),
+            CharacterCodes::Bytes => (self.string, true),
+            CharacterCodes::MultiByte { codes, .. } => (codes.as_wstr(), false),
+        };
+
+        string
+            .iter()
+            .map(move |unit| if is_bytes { byte_or_unit(unit) } else { unit })
+    }
+
+    /// The codes of all characters as a string, for searching.
+    pub fn code_string(&self) -> Cow<'_, WStr> {
+        match &self.codes {
+            // Only code units above 0xFF can have a different code.
+            CharacterCodes::Bytes if self.string.is_wide() => {
+                Cow::Owned(self.codes().collect::<WString>())
+            }
+            CharacterCodes::CodeUnits | CharacterCodes::Bytes => self.string.into(),
+            CharacterCodes::MultiByte { codes, .. } => codes.as_wstr().into(),
+        }
+    }
+
+    /// The last byte of each character. In strings that only have one-byte
+    /// characters, code units that don't stand for a byte are left as they are.
+    pub fn last_bytes(&self) -> impl Iterator<Item = u16> {
+        let is_multi_byte = matches!(self.codes, CharacterCodes::MultiByte { .. });
+
+        self.codes()
+            .map(move |code| if is_multi_byte { code & 0xFF } else { code })
+    }
+
+    /// Converts a range of characters to a range of code units.
+    pub fn unit_range(&self, range: impl RangeBounds<usize>) -> Range<usize> {
+        let start = match range.start_bound() {
+            Bound::Included(start) => *start,
+            Bound::Excluded(start) => start + 1,
+            Bound::Unbounded => 0,
+        };
+        let end = match range.end_bound() {
+            Bound::Included(end) => end + 1,
+            Bound::Excluded(end) => *end,
+            Bound::Unbounded => self.len(),
+        };
+
+        if let CharacterCodes::MultiByte { offsets, .. } = &self.codes {
+            offsets[start]..offsets[end]
+        } else {
+            start..end
+        }
+    }
+
+    pub fn slice(&self, range: impl RangeBounds<usize>) -> &'a WStr {
+        &self.string[self.unit_range(range)]
+    }
+
+    /// Changes the codes of the characters that are one code unit long.
+    ///
+    /// TODO: The result can be the first byte of a two-byte character. This
+    /// happens in `toLowerCase` on Japanese Windows and in `toUpperCase` on Linux
+    /// in Traditional Chinese. In Flash Player, it's still a separate character
+    /// afterwards. There, `toUpperCase` also turns the byte 0xFF into the code
+    /// 0x178, which doesn't fit into a byte.
+    pub fn map_single_units(&self, map: impl Fn(u16) -> u16) -> WString {
+        let mut result = WString::with_capacity(self.string.len(), self.string.is_wide());
+
+        for (index, code) in self.codes().enumerate() {
+            let character = self.slice(index..=index);
+            let mapped = map(code);
+
+            if character.len() > 1 || mapped == code {
+                result.push_str(character);
+            } else {
+                result.push(mapped);
+            }
+        }
+
+        result
     }
 }
 
-/// Strings from the SWF are decoded as Windows-1252, while `chr` creates code
-/// units with the value of the byte.
-fn unit_to_byte(unit: u16) -> Option<u8> {
-    let byte = match unit {
-        0x20AC => 0x80,
-        0x201A => 0x82,
-        0x0192 => 0x83,
-        0x201E => 0x84,
-        0x2026 => 0x85,
-        0x2020 => 0x86,
-        0x2021 => 0x87,
-        0x02C6 => 0x88,
-        0x2030 => 0x89,
-        0x0160 => 0x8A,
-        0x2039 => 0x8B,
-        0x0152 => 0x8C,
-        0x017D => 0x8E,
-        0x2018 => 0x91,
-        0x2019 => 0x92,
-        0x201C => 0x93,
-        0x201D => 0x94,
-        0x2022 => 0x95,
-        0x2013 => 0x96,
-        0x2014 => 0x97,
-        0x02DC => 0x98,
-        0x2122 => 0x99,
-        0x0161 => 0x9A,
-        0x203A => 0x9B,
-        0x0153 => 0x9C,
-        0x017E => 0x9E,
-        0x0178 => 0x9F,
-        _ => return u8::try_from(unit).ok(),
-    };
+/// Returns the bytes of a string from SWF 5 or older. Code units that don't
+/// stand for a byte are encoded as UTF-8.
+pub fn to_bytes(string: &WStr) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(string.len());
 
-    Some(byte)
+    for character in string.chars() {
+        let character = character.unwrap_or(char::REPLACEMENT_CHARACTER);
+        let byte = u16::try_from(u32::from(character))
+            .ok()
+            .and_then(unit_to_byte);
+
+        if let Some(byte) = byte {
+            bytes.push(byte);
+        } else {
+            bytes.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+    }
+
+    bytes
+}
+
+/// The code units Windows-1252 has for the bytes 0x80-0x9F. The other bytes have
+/// the same value as their code unit.
+const WINDOWS_1252_80_9F: [u16; 32] = [
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
+    0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
+];
+
+/// Strings from SWF 5 or older are decoded as Windows-1252, regardless of the
+/// codepage. This way, every byte has its own code unit.
+pub fn byte_to_unit(byte: u8) -> u16 {
+    match byte {
+        0x80..=0x9F => WINDOWS_1252_80_9F[usize::from(byte - 0x80)],
+        _ => byte.into(),
+    }
+}
+
+/// The reverse of [`byte_to_unit`].
+pub fn unit_to_byte(unit: u16) -> Option<u8> {
+    if let Ok(byte) = u8::try_from(unit) {
+        return Some(byte);
+    }
+
+    (0x80..=0x9F).find(|&byte| byte_to_unit(byte) == unit)
+}
+
+/// Returns the byte a code unit stands for, or the code unit if there is none.
+fn byte_or_unit(unit: u16) -> u16 {
+    unit_to_byte(unit).map_or(unit, u16::from)
 }
 
 #[cfg(test)]
@@ -215,13 +384,14 @@ mod tests {
     }
 
     #[test]
-    fn unit_to_byte_reverses_windows_1252() {
+    fn units_match_windows_1252() {
         for byte in 0..=u8::MAX {
             let bytes = [byte];
             let (decoded, _) = WINDOWS_1252.decode_without_bom_handling(&bytes);
             let units: Vec<_> = decoded.encode_utf16().collect();
 
             assert_eq!(units.len(), 1);
+            assert_eq!(byte_to_unit(byte), units[0]);
             assert_eq!(unit_to_byte(units[0]), Some(byte));
         }
     }

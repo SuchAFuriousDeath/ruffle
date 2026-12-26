@@ -11,12 +11,12 @@ use crate::avm1::scope::Scope;
 use crate::avm1::value::Value;
 use crate::avm1::{ArrayBuilder, Object};
 use crate::display_object::TDisplayObject;
-use crate::string::{AvmString, StringContext, SwfStrExt as _};
+use crate::string::{AvmString, StringContext};
 use crate::tag_utils::SwfSlice;
-use gc_arena::{Collect, Gc, Mutation};
+use gc_arena::{Collect, Gc};
 use ruffle_macros::istr;
 use std::{borrow::Cow, cell::Cell, num::NonZeroU8};
-use swf::{SwfStr, avm1::types::FunctionFlags};
+use swf::avm1::types::FunctionFlags;
 
 /// Represents a function defined in Ruffle's code.
 pub type NativeFunction = for<'gc> fn(
@@ -90,21 +90,20 @@ pub struct Avm1Function<'gc> {
 impl<'gc> Avm1Function<'gc> {
     /// Construct a function from a DefineFunction2 action.
     pub fn from_swf_function(
-        gc_context: &Mutation<'gc>,
-        swf_version: u8,
+        activation: &Activation<'_, 'gc>,
         actions: SwfSlice,
         swf_function: swf::avm1::types::DefineFunction2,
         scope: Gc<'gc, Scope<'gc>>,
         constant_pool: Gc<'gc, Vec<Value<'gc>>>,
         base_clip: MovieClipReference<'gc>,
     ) -> Self {
-        let encoding = SwfStr::encoding_for_version(swf_version);
+        let gc_context = activation.gc();
         let name = if swf_function.name.is_empty() {
             None
         } else {
             Some(AvmString::new(
                 gc_context,
-                swf_function.name.decode(encoding),
+                activation.decode_string(swf_function.name),
             ))
         };
 
@@ -113,12 +112,12 @@ impl<'gc> Avm1Function<'gc> {
             .iter()
             .map(|p| Param {
                 register: p.register_index,
-                name: AvmString::new(gc_context, p.name.decode(encoding)),
+                name: AvmString::new(gc_context, activation.decode_string(p.name)),
             })
             .collect();
 
         Avm1Function {
-            swf_version,
+            swf_version: activation.swf_version(),
             data: actions,
             name,
             register_count: swf_function.register_count,

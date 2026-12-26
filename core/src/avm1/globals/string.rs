@@ -63,7 +63,7 @@ pub fn constructor<'gc>(
     this.define_value(
         activation.gc(),
         istr!("length"),
-        Value::from_usize_lossy(activation.character_count(&value)),
+        Value::from_usize_lossy(activation.characters(&value).len()),
         Attribute::DONT_ENUM | Attribute::DONT_DELETE,
     );
 
@@ -97,11 +97,11 @@ fn char_at<'gc>(
         .unwrap_or(&Value::Undefined)
         .coerce_to_i32(activation)?;
 
+    let characters = activation.characters(&string);
     let ret = usize::try_from(i)
         .ok()
-        .and_then(|i| string.get(i))
-        .map(WString::from_unit)
-        .map(|ret| AvmString::new(activation.gc(), ret))
+        .filter(|&i| i < characters.len())
+        .map(|i| AvmString::new(activation.gc(), characters.slice(i..=i)))
         .unwrap_or_else(|| istr!(""));
 
     Ok(ret.into())
@@ -120,7 +120,9 @@ fn char_code_at<'gc>(
         .coerce_to_i32(activation)?;
     let is_swf5 = activation.swf_version() == 5;
     let ret = if i >= 0 {
-        this.get(i as usize)
+        activation
+            .characters(&this)
+            .code(i as usize)
             .map(f64::from)
             .unwrap_or(if is_swf5 { 0.into() } else { f64::NAN })
     } else {
@@ -150,15 +152,22 @@ fn from_char_code<'gc>(
     _this: Object<'gc>,
     args: &[Value<'gc>],
 ) -> Result<Value<'gc>, Error<'gc>> {
-    let mut out = WString::with_capacity(args.len(), false);
+    let mut codes = Vec::with_capacity(args.len());
     for arg in args {
         let i = arg.coerce_to_u16(activation)?;
         if i == 0 {
             // Stop at a null-terminator.
             break;
         }
-        out.push(i);
+        codes.push(i);
     }
+
+    let out = if activation.swf_version() < 6 {
+        activation.decode_character_codes(&codes)
+    } else {
+        WString::from_iter(codes)
+    };
+
     Ok(AvmString::new(activation.gc(), out).into())
 }
 
@@ -178,8 +187,12 @@ fn index_of<'gc>(
         Some(n) => n.coerce_to_i32(activation)?.max(0) as usize,
     };
 
-    this.slice(start_index..)
-        .and_then(|s| s.find(&pattern))
+    let this = activation.characters(&this);
+    let pattern = activation.characters(&pattern);
+
+    this.code_string()
+        .slice(start_index..)
+        .and_then(|s| s.find(pattern.code_string().as_ref()))
         .map(|i| i + start_index)
         .map(Value::from_usize_lossy)
         .map(Ok)
@@ -198,16 +211,23 @@ fn last_index_of<'gc>(
     };
 
     let start_index = match args.get(1) {
-        None | Some(Value::Undefined) => this.len(),
+        None | Some(Value::Undefined) => usize::MAX,
         Some(n) => match usize::try_from(n.coerce_to_i32(activation)?) {
-            Ok(n) => n + pattern.len(),
+            Ok(n) => n,
             Err(_) => return Ok((-1).into()), // Bail out on negative indices.
         },
     };
 
-    this.slice(..start_index)
-        .unwrap_or(&this)
-        .rfind(&pattern)
+    let this = activation.characters(&this);
+    let pattern = activation.characters(&pattern);
+    let end_index = start_index.saturating_add(pattern.len());
+
+    let codes = this.code_string();
+
+    codes
+        .slice(..end_index)
+        .unwrap_or(&codes)
+        .rfind(pattern.code_string().as_ref())
         .map(Value::from_usize_lossy)
         .map(Ok)
         .unwrap_or_else(|| Ok((-1).into())) // Not found
@@ -225,18 +245,20 @@ fn slice<'gc>(
 
     let this_val = Value::from(this);
     let this = this_val.coerce_to_string(activation)?;
+    let characters = activation.characters(&this);
+    let count = characters.len();
     let start_index = string_wrapping_index(
         args.get(0)
             .unwrap_or(&Value::Undefined)
             .coerce_to_i32(activation)?,
-        this.len(),
+        count,
     );
     let end_index = match args.get(1) {
-        None | Some(Value::Undefined) => this.len(),
-        Some(n) => string_wrapping_index(n.coerce_to_i32(activation)?, this.len()),
+        None | Some(Value::Undefined) => count,
+        Some(n) => string_wrapping_index(n.coerce_to_i32(activation)?, count),
     };
     if start_index < end_index {
-        let ret = WString::from(&this[start_index..end_index]);
+        let ret = WString::from(characters.slice(start_index..end_index));
         Ok(AvmString::new(activation.gc(), ret).into())
     } else {
         Ok(istr!("").into())
@@ -260,24 +282,35 @@ fn split<'gc>(
         &Value::Undefined => is_swf5.then_some(istr!(",")),
         v => Some(v.coerce_to_string(activation)?).filter(|s| !(is_swf5 && s.is_empty())),
     } {
-        if delimiter.is_empty() {
+        let characters = activation.characters(&this);
+        let delimiter = activation.characters(&delimiter);
+
+        if delimiter.len() == 0 {
             // When using an empty delimiter, Str::split adds an extra beginning and trailing item,
             // but Flash does not.
             // e.g., split("foo", "") returns ["", "f", "o", "o", ""] in Rust but ["f, "o", "o"] in Flash.
             // Special case this to match Flash's behavior.
             Ok(ArrayBuilder::new(activation)
-                .with(
-                    this.iter()
-                        .take(limit)
-                        .map(|c| activation.strings().make_char(c).into()),
-                )
+                .with((0..characters.len()).take(limit).map(|i| {
+                    activation
+                        .strings()
+                        .substring(this, characters.unit_range(i..=i))
+                        .into()
+                }))
                 .into())
         } else {
             Ok(ArrayBuilder::new(activation)
                 .with(
-                    this.split_dependent(activation.strings(), delimiter.as_wstr())
+                    characters
+                        .code_string()
+                        .split_indices(delimiter.code_string().as_ref())
                         .take(limit)
-                        .map(Value::from),
+                        .map(|range| {
+                            activation
+                                .strings()
+                                .substring(this, characters.unit_range(range))
+                                .into()
+                        }),
                 )
                 .into())
         }
@@ -297,21 +330,23 @@ fn substr<'gc>(
 
     let this_val = Value::from(this);
     let this = this_val.coerce_to_string(activation)?;
+    let characters = activation.characters(&this);
+    let count = characters.len();
     let start_index = string_wrapping_index(
         args.get(0)
             .unwrap_or(&Value::Undefined)
             .coerce_to_i32(activation)?,
-        this.len(),
+        count,
     );
 
     let len = match args.get(1) {
-        None | Some(Value::Undefined) => this.len() as i32,
+        None | Some(Value::Undefined) => count as i32,
         Some(n) => n.coerce_to_i32(activation)?,
     };
-    let end_index = string_wrapping_index((start_index as i32) + len, this.len());
+    let end_index = string_wrapping_index((start_index as i32) + len, count);
 
     if start_index < end_index {
-        let ret = WString::from(&this[start_index..end_index]);
+        let ret = WString::from(characters.slice(start_index..end_index));
         Ok(AvmString::new(activation.gc(), ret).into())
     } else {
         Ok(istr!("").into())
@@ -329,18 +364,20 @@ fn substring<'gc>(
 
     let this_val = Value::from(this);
     let this = this_val.coerce_to_string(activation)?;
-    let mut start_index = string_index(args.get(0).unwrap().coerce_to_i32(activation)?, this.len());
+    let characters = activation.characters(&this);
+    let count = characters.len();
+    let mut start_index = string_index(args.get(0).unwrap().coerce_to_i32(activation)?, count);
 
     let mut end_index = match args.get(1) {
-        None | Some(Value::Undefined) => this.len(),
-        Some(n) => string_index(n.coerce_to_i32(activation)?, this.len()),
+        None | Some(Value::Undefined) => count,
+        Some(n) => string_index(n.coerce_to_i32(activation)?, count),
     };
 
     // substring automatically swaps the start/end if they are flipped.
     if end_index < start_index {
         std::mem::swap(&mut end_index, &mut start_index);
     }
-    let ret = WString::from(&this[start_index..end_index]);
+    let ret = WString::from(characters.slice(start_index..end_index));
     Ok(AvmString::new(activation.gc(), ret).into())
 }
 
@@ -353,9 +390,9 @@ fn to_lower_case<'gc>(
     let this = this_val.coerce_to_string(activation)?;
     Ok(AvmString::new(
         activation.gc(),
-        this.iter()
-            .map(string_utils::swf_to_lowercase)
-            .collect::<WString>(),
+        activation
+            .characters(&this)
+            .map_single_units(string_utils::swf_to_lowercase),
     )
     .into())
 }
@@ -385,9 +422,9 @@ fn to_upper_case<'gc>(
     let this = this_val.coerce_to_string(activation)?;
     Ok(AvmString::new(
         activation.gc(),
-        this.iter()
-            .map(string_utils::swf_to_uppercase)
-            .collect::<WString>(),
+        activation
+            .characters(&this)
+            .map_single_units(string_utils::swf_to_uppercase),
     )
     .into())
 }

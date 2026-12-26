@@ -225,7 +225,7 @@ PASSED: chr(65) == "A" [./String.as:744]
 PASSED: ord("A") == 65 [./String.as:745]
 PASSED: ord("") == 0 [./String.as:746]
 PASSED: typeof(chr(486)) == 'string' [./String.as:756]
-FAILED: expected: "a" obtained: ͡ [./String.as:757]
+PASSED: chr(865) == "a" [./String.as:757]
 PASSED: ord("Ã¶") == 195 [./String.as:758]
 PASSED: ord("Ã–") == 195 [./String.as:759]
 PASSED: ord("Çµ") == 199 [./String.as:760]
@@ -353,6 +353,6 @@ PASSED: saved1.value == 'string' [./String.as:1332]
 PASSED: saved2.value == 'another string' [./String.as:1333]
 PASSED: saved2.value.prop != saved3.value.prop [./String.as:1337]
 PASSED: saved2.value !== saved3.value [./String.as:1338]
-#passed: 337
-#failed: 15
+#passed: 338
+#failed: 14
 #total tests run: 352

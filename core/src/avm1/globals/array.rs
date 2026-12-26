@@ -8,6 +8,7 @@ use crate::avm1::property_decl::{DeclContext, PropertyOrder, StaticDeclarations,
 use crate::avm1::{Attribute, NativeObject, Object, Value};
 use crate::ecma_conversions::f64_to_wrapping_i32;
 use crate::string::AvmString;
+use crate::string::utils::swf_to_lowercase;
 use bitflags::bitflags;
 use gc_arena::Mutation;
 use ruffle_macros::istr;
@@ -672,10 +673,16 @@ fn sort_compare<'gc>(
         _ => {
             let a = a.coerce_to_string(activation)?;
             let b = b.coerce_to_string(activation)?;
+            let a = activation.characters(&a);
+            let b = activation.characters(&b);
+
             if options.contains(SortOptions::CASE_INSENSITIVE) {
-                a.cmp_ignore_case(&b)
+                let a = a.codes().map(swf_to_lowercase);
+                let b = b.codes().map(swf_to_lowercase);
+
+                a.cmp(b)
             } else {
-                a.cmp(&b)
+                a.codes().cmp(b.codes())
             }
         }
     };

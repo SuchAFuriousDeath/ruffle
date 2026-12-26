@@ -3,6 +3,7 @@ use crate::avm1::error::Error;
 use crate::avm1::globals::asnative::as_set_native_method;
 use crate::avm1::property_decl::DeclContext;
 use crate::avm1::{Avm1, Object, Value};
+use crate::codepage;
 use crate::context::UpdateContext;
 use crate::display_object::{DisplayObject, TDisplayObject, TDisplayObjectContainer};
 use crate::string::{AvmString, StringContext, WStr, WString};
@@ -10,6 +11,7 @@ use crate::tag_utils;
 use crate::tag_utils::ControlFlow;
 use gc_arena::Collect;
 use ruffle_common::tag_utils::{SwfMovie, SwfMovieData, SwfSlice, SwfStream};
+use std::borrow::Cow;
 use std::str;
 use swf::TagCode;
 
@@ -397,16 +399,26 @@ pub fn escape<'gc>(
         return Ok(Value::Undefined);
     };
 
-    Ok(AvmString::new(activation.gc(), escape_internal(s.as_wstr())).into())
+    let escaped = if activation.swf_version() < 6 {
+        escape_bytes(codepage::to_bytes(&s))
+    } else {
+        escape_internal(&s)
+    };
+
+    Ok(AvmString::new(activation.gc(), escaped).into())
 }
 
 pub fn escape_internal(s: &WStr) -> WString {
-    let mut buffer = Vec::<u8>::new();
-
     // TODO: unpaired surrogates will be lost; this is incorrect:
     // - `\u{DC00}` should become "%ED%B0%80";
     // - `\u{DFFF}` should become "%ED%BF%BF".
-    for c in s.to_utf8_lossy().bytes() {
+    escape_bytes(s.to_utf8_lossy().bytes())
+}
+
+fn escape_bytes(bytes: impl IntoIterator<Item = u8>) -> WString {
+    let mut buffer = Vec::<u8>::new();
+
+    for c in bytes {
         match c {
             // ECMA-262 violation: @*_+-./ are not unescaped chars.
             b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' => {
@@ -433,8 +445,16 @@ pub fn unescape<'gc>(
         return Ok(Value::Undefined);
     };
 
-    let s = s.to_utf8_lossy();
-    let mut out_bytes = Vec::<u8>::with_capacity(s.len());
+    let is_swf5 = activation.swf_version() < 6;
+    let bytes = if is_swf5 {
+        Cow::Owned(codepage::to_bytes(&s))
+    } else {
+        match s.to_utf8_lossy() {
+            Cow::Borrowed(s) => Cow::Borrowed(s.as_bytes()),
+            Cow::Owned(s) => Cow::Owned(s.into_bytes()),
+        }
+    };
+    let mut out_bytes = Vec::<u8>::with_capacity(bytes.len());
 
     let mut remain = 0;
     let mut hex_chars = Vec::<u8>::with_capacity(2);
@@ -442,7 +462,7 @@ pub fn unescape<'gc>(
     // TODO: unpaired surrogates will be lost; this is incorrect:
     // - "%ED%B0%80" should become `\u{DC00}`;
     // - "%ED%BF%BF" should become `\u{DFFF}`.
-    for c in s.bytes() {
+    for &c in bytes.iter() {
         match c {
             b'%' => {
                 remain = 2;
@@ -473,7 +493,14 @@ pub fn unescape<'gc>(
             }
         }
     }
-    Ok(AvmString::new_utf8(activation.gc(), String::from_utf8_lossy(&out_bytes)).into())
+
+    let unescaped = if is_swf5 {
+        AvmString::new(activation.gc(), activation.decode_bytes(&out_bytes))
+    } else {
+        AvmString::new_utf8(activation.gc(), String::from_utf8_lossy(&out_bytes))
+    };
+
+    Ok(unescaped.into())
 }
 
 /// This structure represents all system builtins that are used regardless of
