@@ -1,0 +1,40 @@
+name: Flash language (experiment)
+
+# The player is downloaded from Adobe inside the job and is never uploaded.
+on:
+  push:
+    branches: [ci-flash-language-exp]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+        working-directory: helper
+      - run: ./run.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lang-${{ matrix.os }}
+          path: out
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash mac.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lang-macos-15
+          path: out
