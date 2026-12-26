@@ -12,7 +12,7 @@ LOG="$HOME/Library/Preferences/Macromedia/Flash Player/Logs/flashlog.txt"
 defaults write -g ApplePersistenceIgnoreState -bool YES; defaults write -g NSQuitAlwaysKeepsWindows -bool false
 defaults write com.apple.CrashReporter DialogType none
 run() { tag=$1; shift
-  for t in lang2; do for try in 1 2 3 4 5; do rm -f "$LOG"; rm -rf ~/Library/Saved\ Application\ State/*lash*
+  for t in lang2; do for try in $(seq 12); do rm -f "$LOG"; rm -rf ~/Library/Saved\ Application\ State/*lash*
     env $E "$EXE" "$PWD/swfs/$t.swf" "$@" >/dev/null 2>&1 & P=$!
     for _ in $(seq 40); do sleep 0.2; grep -aq '^Done' "$LOG" 2>/dev/null && break; done
     kill -9 $P 2>/dev/null; wait $P 2>/dev/null; grep -aq '^Done' "$LOG" 2>/dev/null && break; done
@@ -21,10 +21,7 @@ run() { tag=$1; shift
   done; }
 sw_vers | tee out/results.txt; defaults read -g AppleLanguages | tee -a out/results.txt; defaults read -g AppleLocale | tee -a out/results.txt
 if [ "$SETTINGS" = 1 ]; then
-E=; run base
-E="LC_ALL=ja_JP.UTF-8 LANG=ja_JP.UTF-8" ; run env-ja; E=
-run arg-lang-ja -AppleLanguages "(ja)"
-run arg-locale-ja -AppleLocale ja_JP
+E="LC_ALL=ja_JP.UTF-8 LANG=ja_JP.UTF-8"; run env-ja; E=
 defaults write -g AppleLocale ja_JP; run defaults-locale-ja; defaults write -g AppleLocale en_US
 fi
 for l in $LANGS; do

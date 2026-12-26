@@ -9,24 +9,37 @@ permissions:
   contents: read
 
 jobs:
+  bitness:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [uk-UA, zh-TW, th-TH]
+    env:
+      STEPS: steps3
+      LANGS: ${{ matrix.lang }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add i686-pc-windows-msvc && cargo build --release && cargo build --release --target i686-pc-windows-msvc
+        shell: bash
+        working-directory: helper
+      - run: ./run.ps1
+        shell: pwsh
   macos:
     runs-on: macos-26-intel
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { n: 0, settings: 1, langs: "de-DE fr-FR cs-CZ" }
-          - { n: 1, settings: 0, langs: "pt-BR pt-PT en-GB nn-NO no da-DK he-IL ar-SA uk-UA" }
-          - { n: 2, settings: 0, langs: "zh-Hans-CN zh-CN zh-Hans-SG zh-Hant-TW zh-TW zh-Hant-HK zh-HK zh-Hant ca-ES af-ZA" }
+          - { settings: 1, langs: "" }
+          - { settings: 0, langs: "zh-Hans-CN zh-Hans" }
+          - { settings: 0, langs: "zh-Hant-TW zh-Hant" }
+          - { settings: 0, langs: "zh-Hant-HK he-IL ca-ES" }
     env:
       SETTINGS: ${{ matrix.settings }}
       LANGS: ${{ matrix.langs }}
     steps:
       - uses: actions/checkout@v4
       - run: bash mac.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lang-mac-${{ matrix.n }}
-          path: out/*.txt
