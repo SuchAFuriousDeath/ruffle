@@ -1171,6 +1171,13 @@ pub fn copy_pixels_with_alpha_source<'gc>(
                 write.get_pixel32_raw(src_x as u32, src_y as u32)
             };
 
+            // `threshold` can store a lower alpha in opaque bitmaps.
+            let source_color = if source_transparency {
+                source_color
+            } else {
+                source_color.with_alpha(255)
+            };
+
             let mut dest_color = write.get_pixel32_raw(dest_x as u32, dest_y as u32);
 
             let alpha_x = src_x - src_min_x + alpha_point.0;
