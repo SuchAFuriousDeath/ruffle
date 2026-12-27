@@ -3,6 +3,7 @@ use crate::buffer_pool::TexturePool;
 use crate::descriptors::Descriptors;
 use crate::filters::{FilterSource, FilterVertex, VERTEX_BUFFERS_DESCRIPTION_FILTERS};
 use crate::surface::target::CommandTarget;
+use crate::typed_buffer::TypedBuffer;
 use crate::utils::SampleCountMap;
 use bytemuck::{Pod, Zeroable};
 use std::sync::OnceLock;
@@ -29,10 +30,8 @@ struct BlurUniform {
 pub struct BlurFilter {
     bind_group_layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
-    vertex_buffer: wgpu::Buffer,
-    uniform_buffer: wgpu::Buffer,
-    vertices_size: wgpu::BufferSize,
-    uniform_size: wgpu::BufferSize,
+    vertex_buffer: TypedBuffer<[FilterVertex; 4]>,
+    uniform_buffer: TypedBuffer<BlurUniform>,
     pipelines: SampleCountMap<OnceLock<wgpu::RenderPipeline>>,
 }
 
@@ -54,7 +53,10 @@ impl BlurFilter {
             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
             count: None,
         };
-        let uniform_size = std::mem::size_of::<BlurUniform>() as u64;
+
+        let vertex_buffer = TypedBuffer::new(device, wgpu::BufferUsages::VERTEX);
+        let uniform_buffer = TypedBuffer::new(device, wgpu::BufferUsages::UNIFORM);
+
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             entries: &[
                 texture,
@@ -65,27 +67,12 @@ impl BlurFilter {
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(uniform_size),
+                        min_binding_size: Some(uniform_buffer.size()),
                     },
                     count: None,
                 },
             ],
             label: create_debug_label!("Blur filter binds (with buffer)").as_deref(),
-        });
-
-        let vertices_size = std::mem::size_of::<[FilterVertex; 4]>() as u64;
-        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: vertices_size,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: uniform_size,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
         });
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -100,8 +87,6 @@ impl BlurFilter {
             vertex_buffer,
             uniform_buffer,
             bind_group_layout,
-            vertices_size: wgpu::BufferSize::new(vertices_size).expect("Definitely not zero."),
-            uniform_size: wgpu::BufferSize::new(uniform_size).expect("Definitely not zero."),
         }
     }
 
@@ -186,9 +171,8 @@ impl BlurFilter {
             draw_encoder,
         );
 
-        staging_belt
-            .write_buffer(draw_encoder, &self.vertex_buffer, 0, self.vertices_size)
-            .copy_from_slice(bytemuck::cast_slice(&[source.vertices()]));
+        self.vertex_buffer
+            .write(staging_belt, draw_encoder, &source.vertices());
 
         let source_view = source.texture.create_view(&Default::default());
         let mut first = true;
@@ -211,7 +195,7 @@ impl BlurFilter {
                     first = false;
                     (
                         &source_view,
-                        self.vertex_buffer.slice(..),
+                        self.vertex_buffer.as_entire_slice(),
                         source.texture.width() as f32,
                         source.texture.height() as f32,
                     )
@@ -266,9 +250,8 @@ impl BlurFilter {
                     last_offset,
                     last_weight,
                 };
-                staging_belt
-                    .write_buffer(draw_encoder, &self.uniform_buffer, 0, self.uniform_size)
-                    .copy_from_slice(bytemuck::cast_slice(&[uniform]));
+                self.uniform_buffer
+                    .write(staging_belt, draw_encoder, &uniform);
 
                 self.render_with_uniform_buffers(
                     descriptors,
