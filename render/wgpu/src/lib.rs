@@ -45,6 +45,7 @@ mod layouts;
 mod mesh;
 mod shaders;
 mod surface;
+mod typed_buffer;
 
 impl BitmapHandleImpl for Texture {}
 

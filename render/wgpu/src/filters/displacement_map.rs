@@ -4,6 +4,7 @@ use crate::buffer_pool::TexturePool;
 use crate::descriptors::Descriptors;
 use crate::filters::{FilterSource, FilterVertex, VERTEX_BUFFERS_DESCRIPTION_FILTERS};
 use crate::surface::target::CommandTarget;
+use crate::typed_buffer::TypedBuffer;
 use crate::utils::SampleCountMap;
 use bytemuck::{Pod, Zeroable};
 use ruffle_render::filters::{
@@ -34,16 +35,16 @@ struct DisplacementMapUniform {
 pub struct DisplacementMapFilter {
     bind_group_layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
-    vertex_buffer: wgpu::Buffer,
-    uniform_buffer: wgpu::Buffer,
-    vertices_size: wgpu::BufferSize,
-    uniform_size: wgpu::BufferSize,
+    vertex_buffer: TypedBuffer<[FilterVertex; 4]>,
+    uniform_buffer: TypedBuffer<DisplacementMapUniform>,
     pipelines: SampleCountMap<OnceLock<wgpu::RenderPipeline>>,
 }
 
 impl DisplacementMapFilter {
     pub fn new(device: &wgpu::Device) -> Self {
-        let uniform_size = std::mem::size_of::<DisplacementMapUniform>() as u64;
+        let vertex_buffer = TypedBuffer::new(device, wgpu::BufferUsages::VERTEX);
+        let uniform_buffer = TypedBuffer::new(device, wgpu::BufferUsages::UNIFORM);
+
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             entries: &[
                 wgpu::BindGroupLayoutEntry {
@@ -84,20 +85,12 @@ impl DisplacementMapFilter {
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(uniform_size),
+                        min_binding_size: Some(uniform_buffer.size()),
                     },
                     count: None,
                 },
             ],
             label: create_debug_label!("Displacement map filter binds").as_deref(),
-        });
-
-        let vertices_size = std::mem::size_of::<[FilterVertex; 4]>() as u64;
-        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: vertices_size,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
         });
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -106,21 +99,12 @@ impl DisplacementMapFilter {
             immediate_size: 0,
         });
 
-        let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: uniform_size,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
         Self {
             pipelines: Default::default(),
             pipeline_layout,
             vertex_buffer,
             uniform_buffer,
             bind_group_layout,
-            vertices_size: wgpu::BufferSize::new(vertices_size).expect("Definitely not zero."),
-            uniform_size: wgpu::BufferSize::new(uniform_size).expect("Definitely not zero."),
         }
     }
 
@@ -199,9 +183,10 @@ impl DisplacementMapFilter {
         let shader_component =
             |value| DisplacementMapFilterComponent::from_value(value).map_or(0, |c| c as u32);
 
-        staging_belt
-            .write_buffer(draw_encoder, &self.uniform_buffer, 0, self.uniform_size)
-            .copy_from_slice(bytemuck::cast_slice(&[DisplacementMapUniform {
+        self.uniform_buffer.write(
+            staging_belt,
+            draw_encoder,
+            &DisplacementMapUniform {
                 color: [
                     f32::from(filter.color.r) / 255.0,
                     f32::from(filter.color.g) / 255.0,
@@ -226,10 +211,10 @@ impl DisplacementMapFilter {
                 offset_y: filter.map_point.1 as f32,
                 viewscale_x: filter.viewscale_x,
                 viewscale_y: filter.viewscale_y,
-            }]));
-        staging_belt
-            .write_buffer(draw_encoder, &self.vertex_buffer, 0, self.vertices_size)
-            .copy_from_slice(bytemuck::cast_slice(&[source.vertices()]));
+            },
+        );
+        self.vertex_buffer
+            .write(staging_belt, draw_encoder, &source.vertices());
         let filter_group = descriptors
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
@@ -271,7 +256,7 @@ impl DisplacementMapFilter {
 
         render_pass.set_bind_group(0, &filter_group, &[]);
 
-        render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+        render_pass.set_vertex_buffer(0, self.vertex_buffer.as_entire_slice());
         render_pass.set_index_buffer(
             descriptors.quad.index_buffer.slice(..),
             wgpu::IndexFormat::Uint32,
