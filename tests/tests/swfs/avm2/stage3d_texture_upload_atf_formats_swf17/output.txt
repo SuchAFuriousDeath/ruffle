@@ -1,0 +1,198 @@
+// Mip count in the reserved bytes, invalid second mip
+reserved mip count 0 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+reserved mip count 1 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+reserved mip count 2 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+reserved mip count 3 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+// Data that ends inside of the first mip
+0 records to compressedAlpha 4x4: no error
+1 records to compressedAlpha 4x4: no error
+4 records to compressedAlpha 4x4: no error
+16 records to compressedAlpha 4x4: no error
+record length 1000, 0 bytes to compressedAlpha 4x4: no error
+record length 1000, 1 bytes to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testCutData()
+	at Test/onContextCreated()
+record length 1000, 999 bytes to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testCutData()
+	at Test/onContextCreated()
+// Formats
+format 2 to bgra 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 3 to bgra 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 4 to bgra 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 5 to bgra 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 12 to bgra 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 13 to bgra 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 0 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 1 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 2 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 3 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 12 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFormats()
+	at Test/onContextCreated()
+format 13 to compressedAlpha 4x4: no error
+// Formats, the texture is bigger than the ATF file
+format 1 to bgra 8x8: [class ArgumentError]
+ArgumentError: Error #3679: Texture size does not match.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+format 1 to compressedAlpha 8x8: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+format 3 to bgra 8x8: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+format 3 to compressedAlpha 8x8: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+format 5 to bgra 8x8: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+format 5 to compressedAlpha 8x8: [class ArgumentError]
+ArgumentError: Error #3679: Texture size does not match.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+format 13 to bgra 8x8: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+format 13 to compressedAlpha 8x8: [class ArgumentError]
+ArgumentError: Error #3679: Texture size does not match.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testWrongSizes()
+	at Test/onContextCreated()
+// Cube textures
+cube file to bgra 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testCubeTextures()
+	at Test/onContextCreated()
+2D file to cube 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::CubeTexture/uploadCompressedTextureFromByteArray()
+	at Test/uploadCube()
+	at Test/testCubeTextures()
+	at Test/onContextCreated()
+cube file, format 3 to cube 4x4: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::CubeTexture/uploadCompressedTextureFromByteArray()
+	at Test/uploadCube()
+	at Test/testCubeTextures()
+	at Test/onContextCreated()
+cube file to bgra 8x8: [class ArgumentError]
+ArgumentError: Error #3679: Texture size does not match.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testCubeTextures()
+	at Test/onContextCreated()
+2D file to cube 8x8: [class ArgumentError]
+ArgumentError: Error #3679: Texture size does not match.
+	at flash.display3D.textures::CubeTexture/uploadCompressedTextureFromByteArray()
+	at Test/uploadCube()
+	at Test/testCubeTextures()
+	at Test/onContextCreated()
+cube file, format 3 to cube 8x8: [class ArgumentError]
+ArgumentError: Error #3675: Texture format mismatch.
+	at flash.display3D.textures::CubeTexture/uploadCompressedTextureFromByteArray()
+	at Test/uploadCube()
+	at Test/testCubeTextures()
+	at Test/onContextCreated()
+// Done

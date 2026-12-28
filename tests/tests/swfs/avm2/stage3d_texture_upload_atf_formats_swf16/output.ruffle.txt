@@ -1,0 +1,8 @@
+// Mip count in the reserved bytes, invalid second mip
+reserved mip count 0 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+RustError("Unsupported ATF format: CompressedLossyAlpha")
