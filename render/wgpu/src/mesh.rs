@@ -5,7 +5,7 @@ use std::any::Any;
 use std::ops::Range;
 use wgpu::util::DeviceExt;
 
-use crate::buffer_builder::BufferBuilder;
+use crate::buffer_builder::{ArrayBuilder, BufferBuilder};
 use ruffle_render::backend::{ShapeHandle, ShapeHandleImpl};
 use ruffle_render::bitmap::BitmapSource;
 use ruffle_render::tessellator::{Bitmap, Draw as LyonDraw, DrawType as TessDrawType, Gradient};
@@ -31,9 +31,8 @@ pub fn as_mesh(handle: &ShapeHandle) -> &Mesh {
 pub struct PendingDraw {
     pub draw_type: PendingDrawType,
     pub vertices: Range<wgpu::BufferAddress>,
-    pub num_indices: u32,
+    pub indices: Range<u32>,
     pub num_mask_indices: u32,
-    pub index_offset: u32,
 }
 
 impl PendingDraw {
@@ -48,8 +47,8 @@ impl PendingDraw {
                 .draw_type
                 .finish(descriptors, uniform_buffer, gradients),
             vertices: self.vertices,
-            indices: self.index_offset..(self.index_offset + self.num_indices),
-            mask_indices: self.index_offset..(self.index_offset + self.num_mask_indices),
+            mask_indices: self.indices.start..(self.indices.start + self.num_mask_indices),
+            indices: self.indices,
         }
     }
 }
@@ -63,7 +62,6 @@ pub struct Draw {
 }
 
 impl PendingDraw {
-    #[expect(clippy::too_many_arguments)]
     pub fn new<T: RenderTarget>(
         backend: &mut WgpuRenderBackend<T>,
         source: &dyn BitmapSource,
@@ -71,8 +69,7 @@ impl PendingDraw {
         shape_id: CharacterId,
         draw_id: usize,
         vertex_buffer: &mut BufferBuilder,
-        index_buffer: &mut BufferBuilder,
-        indices_so_far: &mut u32,
+        index_buffer: &mut ArrayBuilder<u32>,
     ) -> Option<Self> {
         let vertices = match &draw.draw_type {
             TessDrawType::Color => {
@@ -107,13 +104,10 @@ impl PendingDraw {
             }
         };
 
-        index_buffer
+        let indices = index_buffer
             .add(&draw.indices)
             .expect("Mesh index buffer was too large!");
 
-        let index_count = draw.indices.len() as u32;
-        let index_offset = *indices_so_far;
-        *indices_so_far += index_count;
         let draw_type = match draw.draw_type {
             TessDrawType::Color => PendingDrawType::color(),
             TessDrawType::Gradient {
@@ -125,8 +119,7 @@ impl PendingDraw {
         Some(PendingDraw {
             draw_type,
             vertices,
-            index_offset,
-            num_indices: index_count,
+            indices,
             num_mask_indices: draw.mask_index_count,
         })
     }

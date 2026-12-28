@@ -1,3 +1,4 @@
+use crate::typed_buffer::TypedBuffer;
 use bytemuck::{AnyBitPattern, NoUninit};
 use std::ops::Range;
 use wgpu::BufferAddress;
@@ -24,10 +25,6 @@ impl BufferBuilder {
             },
             limit: limits.max_buffer_size,
         }
-    }
-
-    pub fn set_buffer_limit(&mut self, limit: u64) {
-        self.limit = limit;
     }
 
     pub fn add<T: NoUninit + AnyBitPattern>(
@@ -87,5 +84,57 @@ impl BufferBuilder {
 
     pub fn len(&self) -> usize {
         self.inner.len()
+    }
+}
+
+/// Builds a buffer that only holds `T`s, so they can be addressed by their index.
+pub struct ArrayBuilder<T> {
+    inner: Vec<T>,
+    capacity: u64,
+}
+
+impl<T: NoUninit> ArrayBuilder<T> {
+    /// Creates a builder for a buffer of at most `capacity` values.
+    pub fn new(capacity: u64) -> Self {
+        Self {
+            inner: Vec::new(),
+            capacity,
+        }
+    }
+
+    /// Returns the indices of the added values.
+    pub fn add(&mut self, values: &[T]) -> Result<Range<u32>, BufferFull> {
+        let start = self.inner.len();
+        let end = start + values.len();
+
+        if end as u64 > self.capacity {
+            return Err(BufferFull);
+        }
+
+        self.inner.extend_from_slice(values);
+
+        Ok(start as u32..end as u32)
+    }
+
+    pub fn finish(
+        self,
+        device: &wgpu::Device,
+        label: Option<String>,
+        usage: wgpu::BufferUsages,
+    ) -> wgpu::Buffer {
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: label.as_deref(),
+            contents: bytemuck::cast_slice(&self.inner),
+            usage,
+        })
+    }
+
+    pub fn copy_to(
+        self,
+        staging_belt: &mut wgpu::util::StagingBelt,
+        encoder: &mut wgpu::CommandEncoder,
+        buffer: &TypedBuffer<[T]>,
+    ) {
+        buffer.write_slice(staging_belt, encoder, &self.inner);
     }
 }

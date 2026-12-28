@@ -1,4 +1,4 @@
-use crate::buffer_builder::BufferBuilder;
+use crate::buffer_builder::{ArrayBuilder, BufferBuilder};
 use crate::buffer_pool::{BufferPool, TexturePool};
 use crate::context3d::WgpuContext3D;
 use crate::filters::FilterSource;
@@ -300,8 +300,8 @@ impl<T: RenderTarget> WgpuRenderBackend<T> {
             self.descriptors.limits.min_uniform_buffer_offset_alignment,
         );
         let mut vertex_buffer = BufferBuilder::new(&self.descriptors.limits, 0);
-        let mut index_buffer = BufferBuilder::new(&self.descriptors.limits, 0);
-        let mut indices_so_far = 0;
+        let mut index_buffer =
+            ArrayBuilder::new(self.descriptors.limits.max_buffer_size / size_of::<u32>() as u64);
         let mut gradients = Vec::with_capacity(lyon_mesh.gradients.len());
 
         for gradient in lyon_mesh.gradients {
@@ -322,7 +322,6 @@ impl<T: RenderTarget> WgpuRenderBackend<T> {
                 draw_id,
                 &mut vertex_buffer,
                 &mut index_buffer,
-                &mut indices_so_far,
             ) {
                 draws.push(draw);
             }

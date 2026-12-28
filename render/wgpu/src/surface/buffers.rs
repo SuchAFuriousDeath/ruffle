@@ -1,5 +1,6 @@
-use crate::buffer_builder::{BufferBuilder, BufferFull};
+use crate::buffer_builder::{ArrayBuilder, BufferBuilder, BufferFull};
 use crate::descriptors::{Descriptors, Quad};
+use crate::typed_buffer::TypedBuffer;
 use crate::{PosColorVertex, PosUvVertex, PosVertex, Transforms};
 use ruffle_render::transform::Transform;
 use std::ops::Range;
@@ -10,7 +11,7 @@ use wgpu::util::StagingBelt;
 const MAX_TRANSFORMS_PER_CHUNK: u64 = 512;
 
 pub struct ChunkBuffers {
-    pub transforms: wgpu::Buffer,
+    pub transforms: TypedBuffer<[Transforms]>,
     pub vertex_buffer: wgpu::Buffer,
     pub bind_group: wgpu::BindGroup,
 }
@@ -25,12 +26,12 @@ pub fn transforms_per_draw(limits: &wgpu::Limits) -> u64 {
 
 impl ChunkBuffers {
     pub fn new(descriptors: &Descriptors) -> Self {
-        let transforms = descriptors.device.create_buffer(&wgpu::BufferDescriptor {
-            label: create_debug_label!("Chunk transform buffer").as_deref(),
-            size: transforms_per_draw(&descriptors.limits) * size_of::<Transforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let transforms = TypedBuffer::with_capacity(
+            &descriptors.device,
+            create_debug_label!("Chunk transform buffer").as_deref(),
+            transforms_per_draw(&descriptors.limits),
+            wgpu::BufferUsages::UNIFORM,
+        );
         let vertex_buffer = descriptors.device.create_buffer(&wgpu::BufferDescriptor {
             label: create_debug_label!("Chunk vertex buffer").as_deref(),
             size: 1024,
@@ -110,7 +111,7 @@ impl DrawOffsets {
 }
 
 pub struct ChunkBufferBuilder {
-    transforms: BufferBuilder,
+    transforms: ArrayBuilder<Transforms>,
     vertices: BufferBuilder,
     quad_pos_vertices: Range<wgpu::BufferAddress>,
     quad_pos_color_vertices: Range<wgpu::BufferAddress>,
@@ -119,8 +120,7 @@ pub struct ChunkBufferBuilder {
 
 impl ChunkBufferBuilder {
     pub fn new(chunk_buffers: &ChunkBuffers, limits: &wgpu::Limits) -> Self {
-        let mut transforms = BufferBuilder::new(limits, 0);
-        transforms.set_buffer_limit(chunk_buffers.transforms.size());
+        let transforms = ArrayBuilder::new(chunk_buffers.transforms.capacity());
         let mut vertices = BufferBuilder::new(limits, 0);
 
         // It's extremely likely that every chunk will have a quad, so let's prime those eagerly and save some complexity later
@@ -206,8 +206,9 @@ impl ChunkBufferBuilder {
             mult_color: transform.color_transform.mult_rgba_normalized(),
             add_color: transform.color_transform.add_rgba_normalized(),
         };
-        let address = self.transforms.add(&[instance])?;
-        Ok((address.start as usize / size_of::<Transforms>()) as u32)
+        let indices = self.transforms.add(&[instance])?;
+
+        Ok(indices.start)
     }
 
     pub fn add_draw<'a>(
