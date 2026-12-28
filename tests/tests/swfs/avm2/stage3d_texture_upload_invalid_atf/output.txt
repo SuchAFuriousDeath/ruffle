@@ -1,0 +1,250 @@
+// Signature
+null: [class TypeError]
+TypeError: Error #2007: Parameter data must be non-null.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testSignature()
+	at Test/onContextCreated()
+empty: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testSignature()
+	at Test/onContextCreated()
+A: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testSignature()
+	at Test/onContextCreated()
+ATF: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testSignature()
+	at Test/onContextCreated()
+ATF + 2 bytes: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testSignature()
+	at Test/onContextCreated()
+6 bytes without signature: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testSignature()
+	at Test/onContextCreated()
+12 bytes without signature: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testSignature()
+	at Test/onContextCreated()
+// Old header
+header only: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testOldHeader()
+	at Test/onContextCreated()
+1 byte after the header: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testOldHeader()
+	at Test/onContextCreated()
+3 bytes after the header: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testOldHeader()
+	at Test/onContextCreated()
+length 0, no records: no error
+length 4, no records: no error
+length 5, 4 bytes: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testOldHeader()
+	at Test/onContextCreated()
+length 100, no records: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testOldHeader()
+	at Test/onContextCreated()
+// New header
+7 bytes: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+8 bytes: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+11 bytes: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+header only: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+1 byte after the header: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+3 bytes after the header: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+length 0, no records: no error
+length 4, no records: no error
+length 5, 4 bytes: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+length 100, no records: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+little-endian length 4: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testNewHeader()
+	at Test/onContextCreated()
+record length cut: no error
+// Valid data
+valid: no error
+trailing byte: no error
+mip count 2, one record: no error
+// Lengths that don't match the data
+length 1 too long: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testLengths()
+	at Test/onContextCreated()
+length 1 too short: no error
+record length 1 too long: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testLengths()
+	at Test/onContextCreated()
+record length 1 too short: no error
+record cut in half: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testLengths()
+	at Test/onContextCreated()
+// Format, size and mip count
+format 0x7f: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+log2 width 12: [class ArgumentError]
+ArgumentError: Error #3679: Texture size does not match.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+log2 width 13: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+log2 width 31: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+log2 width 32: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+log2 width 255: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+log2 height 13: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+mip count 0: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testFields()
+	at Test/onContextCreated()
+// Offsets
+3 bytes before the data, offset 3: no error
+offset at the end: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testOffsets()
+	at Test/onContextCreated()
+offset past the end: [class RangeError]
+RangeError: Error #3669: Bad input size.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testOffsets()
+	at Test/onContextCreated()
+// DXT5 data lengths
+0 bytes: no error
+1 bytes: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testDxt5Lengths()
+	at Test/onContextCreated()
+15 bytes: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testDxt5Lengths()
+	at Test/onContextCreated()
+16 bytes: no error
+17 bytes: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testDxt5Lengths()
+	at Test/onContextCreated()
+32 bytes: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testDxt5Lengths()
+	at Test/onContextCreated()
+// Done
