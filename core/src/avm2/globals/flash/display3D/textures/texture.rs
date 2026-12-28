@@ -4,6 +4,7 @@ use super::atf_jpegxr::do_compressed_upload;
 use crate::avm2::Activation;
 use crate::avm2::Value;
 use crate::avm2::function::FunctionArgs;
+use crate::avm2::globals::methods::flash_display3D_textures_texture as texture_methods;
 use crate::avm2::object::TextureObject;
 use crate::avm2::parameters::ParametersExt;
 use crate::avm2::{Error, Object};
@@ -68,7 +69,7 @@ pub fn do_copy<'gc>(
     Ok(())
 }
 
-pub fn upload_compressed_texture_from_byte_array_internal<'gc>(
+pub fn upload_compressed_texture_from_byte_array<'gc>(
     activation: &mut Activation<'_, 'gc>,
     this: Value<'gc>,
     args: FunctionArgs<'_, 'gc>,
@@ -77,7 +78,16 @@ pub fn upload_compressed_texture_from_byte_array_internal<'gc>(
 
     let texture = this.as_texture().unwrap();
     let data = args.get_object(activation, 0, "data")?;
-    let byte_array_offset = args.get_u32(1) as usize;
+    let byte_array_offset = args.get_u32(1);
+    let async_ = args.get_bool(2);
+
+    if async_ {
+        return Value::from(this).call_method(
+            texture_methods::UPLOAD_COMPRESSED_TEXTURE_ASYNC,
+            &[data.into(), byte_array_offset.into()],
+            activation,
+        );
+    }
 
     if !matches!(
         texture.original_format(),
@@ -92,7 +102,7 @@ pub fn upload_compressed_texture_from_byte_array_internal<'gc>(
         return Ok(Value::Undefined);
     }
 
-    do_compressed_upload(activation, texture, data, byte_array_offset, false)?;
+    do_compressed_upload(activation, texture, data, byte_array_offset as usize, false)?;
 
     Ok(Value::Undefined)
 }

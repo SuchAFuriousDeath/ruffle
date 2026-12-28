@@ -20,29 +20,27 @@ package flash.display3D.textures {
         ):void;
 
         [API("674")]
-        public function uploadCompressedTextureFromByteArray(
+        public native function uploadCompressedTextureFromByteArray(
             data:ByteArray,
             byteArrayOffset:uint,
             async:Boolean = false
-        ):void {
-            if (async) {
-                var self = this;
-                var copiedData = new ByteArray();
-                data.position = 0;
-                data.readBytes(copiedData);
+        ):void;
 
-                setTimeout(function() {
-                    self.uploadCompressedTextureFromByteArrayInternal(copiedData, byteArrayOffset);
-                    self.dispatchEvent(new Event("textureReady"));
-                }, 0);
-            } else {
-                this.uploadCompressedTextureFromByteArrayInternal(data, byteArrayOffset);
-            }
-        }
-
-        private native function uploadCompressedTextureFromByteArrayInternal(
+        [Ruffle(NativeCallable)]
+        private function uploadCompressedTextureAsync(
             data:ByteArray,
             byteArrayOffset:uint
-        ):void;
+        ):void {
+            var self = this;
+            var copiedData = new ByteArray();
+            copiedData.writeBytes(data);
+
+            // TODO: Throw the errors for invalid data that Flash Player throws during the call,
+            // and dispatch an ErrorEvent for the others.
+            setTimeout(function() {
+                self.uploadCompressedTextureFromByteArray(copiedData, byteArrayOffset);
+                self.dispatchEvent(new Event("textureReady"));
+            }, 0);
+        }
     }
 }

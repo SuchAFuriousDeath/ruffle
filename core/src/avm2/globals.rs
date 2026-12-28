@@ -556,6 +556,8 @@ const PLAYERGLOBAL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/playerglob
 mod native {
     // Some native methods have names starting with '_'.
     #![allow(clippy::used_underscore_items)]
+    // The names of the generated modules contain package names like `display3D`.
+    #![allow(non_snake_case)]
 
     include!(concat!(env!("OUT_DIR"), "/native_table.rs"));
 }
