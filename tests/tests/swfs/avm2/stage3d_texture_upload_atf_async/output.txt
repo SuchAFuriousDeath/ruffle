@@ -1,0 +1,10 @@
+// null
+[class TypeError]
+TypeError: Error #2007: Parameter data must be non-null.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/testNull()
+	at Test/onContextCreated()
+// Valid data
+after the call, position 2
+[Event type="textureReady" bubbles=false cancelable=false eventPhase=2]
+// Done

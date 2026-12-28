@@ -1,0 +1,10 @@
+// null
+[class TypeError]
+TypeError: Error #1009: Cannot access a property or method of a null object reference.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/testNull()
+	at Test/onContextCreated()
+// Valid data
+after the call, position 247
+[Event type="textureReady" bubbles=false cancelable=false eventPhase=2]
+// Done
