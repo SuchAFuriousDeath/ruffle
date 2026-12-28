@@ -196,7 +196,7 @@ pub fn do_compressed_upload<'gc>(
                 return Err(make_error_3677(activation));
             }
 
-            dxt5.clone()
+            dxt5.to_vec()
         }
         ATFTextureData::Compressed
         | ATFTextureData::RawCompressed

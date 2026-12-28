@@ -4,7 +4,7 @@ use num_traits::FromPrimitive;
 
 use crate::backend::Context3DTextureFormat;
 
-pub struct ATFTexture {
+pub struct ATFTexture<'a> {
     pub width: u32,
     pub height: u32,
     pub cubemap: bool,
@@ -13,28 +13,28 @@ pub struct ATFTexture {
     // A nested array of `[0..num_faces][0..mip_count]`, where each
     // entry is the texture data for that mip level and face. The mips
     // after the end of the data are missing.
-    pub face_mip_data: Vec<Vec<ATFTextureData>>,
+    pub face_mip_data: Vec<Vec<ATFTextureData<'a>>>,
 }
 
 #[derive(Clone)]
-pub enum ATFTextureData {
-    JpegXR(Vec<u8>),
+pub enum ATFTextureData<'a> {
+    JpegXR(&'a [u8]),
     // TODO: Store the data of these formats once they can be uploaded.
     Compressed,
     RawCompressed,
     CompressedLossy,
     CompressedLossyAlpha,
     CompressedAlpha {
-        jpegxr_alpha: Vec<u8>,
-        dxt1_alpha_compressed: Vec<u8>,
-        jpegxr_bgr: Vec<u8>,
-        dxt5_rgb_compressed: Vec<u8>,
+        jpegxr_alpha: &'a [u8],
+        dxt1_alpha_compressed: &'a [u8],
+        jpegxr_bgr: &'a [u8],
+        dxt5_rgb_compressed: &'a [u8],
     },
     CompressedRawAlpha {
-        dxt5: Vec<u8>,
-        pvrtc: Vec<u8>,
-        etc1: Vec<u8>,
-        etc2: Vec<u8>,
+        dxt5: &'a [u8],
+        pvrtc: &'a [u8],
+        etc1: &'a [u8],
+        etc2: &'a [u8],
     },
 }
 
@@ -74,8 +74,8 @@ pub enum ATFError {
     InvalidData,
 }
 
-impl ATFTexture {
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ATFError> {
+impl<'a> ATFTexture<'a> {
+    pub fn from_bytes(bytes: &'a [u8]) -> Result<Self, ATFError> {
         // Based on https://github.com/openfl/openfl/blob/develop/src/openfl/display3D/_internal/ATFReader.hx
         if bytes.len() < 6 {
             return Err(ATFError::DataTooShort);
@@ -134,7 +134,7 @@ impl ATFTexture {
                             break 'faces;
                         };
 
-                        ATFTextureData::JpegXR(data.to_vec())
+                        ATFTextureData::JpegXR(data)
                     }
                     ATFFormat::CompressedAlpha => {
                         let Some(dxt1_alpha_compressed) = read_record(&mut bytes, version)? else {
@@ -155,10 +155,10 @@ impl ATFTexture {
                         }
 
                         ATFTextureData::CompressedAlpha {
-                            jpegxr_alpha: jpegxr_alpha.to_vec(),
-                            dxt1_alpha_compressed: dxt1_alpha_compressed.to_vec(),
-                            jpegxr_bgr: jpegxr_bgr.to_vec(),
-                            dxt5_rgb_compressed: dxt5_rgb_compressed.to_vec(),
+                            jpegxr_alpha,
+                            dxt1_alpha_compressed,
+                            jpegxr_bgr,
+                            dxt5_rgb_compressed,
                         }
                     }
                     ATFFormat::RawCompressedAlpha => {
@@ -176,10 +176,10 @@ impl ATFTexture {
                         };
 
                         ATFTextureData::CompressedRawAlpha {
-                            dxt5: dxt5.to_vec(),
-                            pvrtc: pvrtc.to_vec(),
-                            etc1: etc1.to_vec(),
-                            etc2: etc2.to_vec(),
+                            dxt5,
+                            pvrtc,
+                            etc1,
+                            etc2,
                         }
                     }
                     ATFFormat::Compressed => {
