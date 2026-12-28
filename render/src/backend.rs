@@ -168,7 +168,7 @@ impl RawTexture for wgpu::Texture {
     }
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Context3DTextureFormat {
     Bgra,
     BgraPacked,

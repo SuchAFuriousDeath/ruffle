@@ -2,6 +2,8 @@ use byteorder::{BigEndian, ByteOrder, ReadBytesExt};
 use num_derive::FromPrimitive;
 use num_traits::FromPrimitive;
 
+use crate::backend::Context3DTextureFormat;
+
 pub struct ATFTexture {
     pub width: u32,
     pub height: u32,
@@ -42,6 +44,21 @@ pub enum ATFFormat {
     RawCompressedAlpha = 5,
     CompressedLossy = 0xc,
     CompressedLossyAlpha = 0xd,
+}
+
+impl ATFFormat {
+    /// The format of the textures that a file of this format can be uploaded to.
+    pub fn texture_format(&self) -> Context3DTextureFormat {
+        match self {
+            Self::RGB888 | Self::RGBA8888 => Context3DTextureFormat::Bgra,
+            Self::Compressed | Self::RawCompressed | Self::CompressedLossy => {
+                Context3DTextureFormat::Compressed
+            }
+            Self::CompressedAlpha | Self::RawCompressedAlpha | Self::CompressedLossyAlpha => {
+                Context3DTextureFormat::CompressedAlpha
+            }
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -8,6 +8,7 @@ use crate::avm2_stub_method;
 use lzma_rs::decompress::{Options, UnpackedSize};
 use lzma_rs::error::Error as LzmaError;
 use ruffle_render::atf::ATFError;
+use ruffle_render::atf::ATFFormat;
 use ruffle_render::atf::ATFTexture;
 use ruffle_render::atf::ATFTextureData;
 use ruffle_render::jpegxr;
@@ -31,6 +32,19 @@ pub fn do_compressed_upload<'gc>(
         Err(ATFError::InvalidData) => return Err(make_error_3677(activation)),
     };
 
+    let is_matching_format = atf_texture.format.texture_format() == texture.original_format();
+
+    if activation.context.root_swf.version() >= 17 {
+        if !is_matching_format {
+            return Err(make_error_3675(activation));
+        }
+    } else if matches!(
+        atf_texture.format,
+        ATFFormat::CompressedAlpha | ATFFormat::RawCompressedAlpha
+    ) {
+        return Err(make_error_3677(activation));
+    }
+
     if atf_texture.width != texture.handle().width()
         || atf_texture.height != texture.handle().height()
     {
@@ -41,14 +55,26 @@ pub fn do_compressed_upload<'gc>(
         return Err(make_error_3675(activation));
     }
 
+    // TODO: Find out what Flash Player uploads for a mismatching format in SWF 16 and lower.
+    if !is_matching_format {
+        avm2_stub_method!(
+            activation,
+            "flash.display3D.textures.Texture",
+            "uploadCompressedTextureFromByteArray",
+            "with mismatching ATF format"
+        );
+
+        return Ok(());
+    }
+
     // TODO: Find out what Flash Player uploads when the data ends before the end of the first mip.
     let first_face = &atf_texture.face_mip_data[0];
     let Some(first_mip) = first_face.first() else {
         return Ok(());
     };
 
-    // Just use the first mip level for now. We ignore the builtin format - the JPEG-XR format
-    // appears to override it
+    // Just use the first mip level for now. We ignore whether the ATF format has alpha - the
+    // JPEG-XR format appears to override it
     let bitmap = match first_mip {
         ATFTextureData::JpegXR(bytes) => {
             check_size(bytes, atf_texture.width, atf_texture.height);
@@ -173,7 +199,14 @@ pub fn do_compressed_upload<'gc>(
             dxt5.clone()
         }
         ATFTextureData::Unknown(_) => {
-            return Err(format!("Unsupported ATF format: {:?}", atf_texture.format).into());
+            avm2_stub_method!(
+                activation,
+                "flash.display3D.textures.Texture",
+                "uploadCompressedTextureFromByteArray",
+                "with unsupported ATF format"
+            );
+
+            return Ok(());
         }
     };
 
