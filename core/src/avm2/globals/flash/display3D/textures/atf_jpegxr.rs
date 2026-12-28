@@ -198,7 +198,10 @@ pub fn do_compressed_upload<'gc>(
 
             dxt5.clone()
         }
-        ATFTextureData::Unknown(_) => {
+        ATFTextureData::Compressed
+        | ATFTextureData::RawCompressed
+        | ATFTextureData::CompressedLossy
+        | ATFTextureData::CompressedLossyAlpha => {
             avm2_stub_method!(
                 activation,
                 "flash.display3D.textures.Texture",

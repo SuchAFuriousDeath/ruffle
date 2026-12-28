@@ -18,8 +18,12 @@ pub struct ATFTexture {
 
 #[derive(Clone)]
 pub enum ATFTextureData {
-    Unknown(Vec<u8>),
     JpegXR(Vec<u8>),
+    // TODO: Store the data of these formats once they can be uploaded.
+    Compressed,
+    RawCompressed,
+    CompressedLossy,
+    CompressedLossyAlpha,
     CompressedAlpha {
         jpegxr_alpha: Vec<u8>,
         dxt1_alpha_compressed: Vec<u8>,
@@ -130,7 +134,7 @@ impl ATFTexture {
                             break 'faces;
                         };
 
-                        ATFTextureData::JpegXR(data)
+                        ATFTextureData::JpegXR(data.to_vec())
                     }
                     ATFFormat::CompressedAlpha => {
                         let Some(dxt1_alpha_compressed) = read_record(&mut bytes, version)? else {
@@ -146,17 +150,15 @@ impl ATFTexture {
                             break 'faces;
                         };
 
-                        for _ in 0..12 {
-                            if read_record(&mut bytes, version)?.is_none() {
-                                break 'faces;
-                            }
+                        if !skip_records(&mut bytes, version, 12)? {
+                            break 'faces;
                         }
 
                         ATFTextureData::CompressedAlpha {
-                            jpegxr_alpha,
-                            dxt1_alpha_compressed,
-                            jpegxr_bgr,
-                            dxt5_rgb_compressed,
+                            jpegxr_alpha: jpegxr_alpha.to_vec(),
+                            dxt1_alpha_compressed: dxt1_alpha_compressed.to_vec(),
+                            jpegxr_bgr: jpegxr_bgr.to_vec(),
+                            dxt5_rgb_compressed: dxt5_rgb_compressed.to_vec(),
                         }
                     }
                     ATFFormat::RawCompressedAlpha => {
@@ -174,35 +176,39 @@ impl ATFTexture {
                         };
 
                         ATFTextureData::CompressedRawAlpha {
-                            dxt5,
-                            pvrtc,
-                            etc1,
-                            etc2,
+                            dxt5: dxt5.to_vec(),
+                            pvrtc: pvrtc.to_vec(),
+                            etc1: etc1.to_vec(),
+                            etc2: etc2.to_vec(),
                         }
                     }
-                    _ => {
-                        // All of the formats consist of a number of (u32_length, data[u32_length]) records.
-                        // For now, we just combine them into a single buffer to allow parsing to succeed.
-                        let num_records = match format {
-                            ATFFormat::RawCompressed | ATFFormat::RawCompressedAlpha => 4,
-                            ATFFormat::Compressed => 11,
-                            ATFFormat::CompressedLossy => 12,
-                            ATFFormat::CompressedLossyAlpha => 17,
-                            ATFFormat::RGB888
-                            | ATFFormat::RGBA8888
-                            | ATFFormat::CompressedAlpha => unreachable!(),
-                        };
-
-                        let mut all_data = vec![];
-
-                        for _ in 0..num_records {
-                            let Some(data) = read_record(&mut bytes, version)? else {
-                                break 'faces;
-                            };
-                            all_data.extend(data);
+                    ATFFormat::Compressed => {
+                        if !skip_records(&mut bytes, version, 11)? {
+                            break 'faces;
                         }
 
-                        ATFTextureData::Unknown(all_data)
+                        ATFTextureData::Compressed
+                    }
+                    ATFFormat::RawCompressed => {
+                        if !skip_records(&mut bytes, version, 4)? {
+                            break 'faces;
+                        }
+
+                        ATFTextureData::RawCompressed
+                    }
+                    ATFFormat::CompressedLossy => {
+                        if !skip_records(&mut bytes, version, 12)? {
+                            break 'faces;
+                        }
+
+                        ATFTextureData::CompressedLossy
+                    }
+                    ATFFormat::CompressedLossyAlpha => {
+                        if !skip_records(&mut bytes, version, 17)? {
+                            break 'faces;
+                        }
+
+                        ATFTextureData::CompressedLossyAlpha
                     }
                 };
                 mip_data.push(data);
@@ -222,7 +228,7 @@ impl ATFTexture {
 
 /// Reads the next length-prefixed record, or returns `None` when the data ends before
 /// it or right after its length.
-fn read_record(bytes: &mut &[u8], version: u8) -> Result<Option<Vec<u8>>, ATFError> {
+fn read_record<'a>(bytes: &mut &'a [u8], version: u8) -> Result<Option<&'a [u8]>, ATFError> {
     let length = if version == 0 {
         bytes.read_u24::<BigEndian>()
     } else {
@@ -241,5 +247,16 @@ fn read_record(bytes: &mut &[u8], version: u8) -> Result<Option<Vec<u8>>, ATFErr
     };
     *bytes = rest;
 
-    Ok(Some(data.to_vec()))
+    Ok(Some(data))
+}
+
+/// Skips the given number of records, or returns `false` when the data ends before that.
+fn skip_records(bytes: &mut &[u8], version: u8, count: u32) -> Result<bool, ATFError> {
+    for _ in 0..count {
+        if read_record(bytes, version)?.is_none() {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }
