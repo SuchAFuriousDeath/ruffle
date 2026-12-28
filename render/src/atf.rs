@@ -64,22 +64,16 @@ impl ATFTexture {
             return Err(ATFError::InvalidData);
         }
 
-        let (version, actual_mip_count, length, mut bytes) = if bytes.get(6) == Some(&0xFF) {
+        let (version, length, mut bytes) = if bytes.get(6) == Some(&0xFF) {
             let Some((header, rest)) = bytes.split_at_checked(12) else {
                 return Err(ATFError::DataTooShort);
             };
-            let actual_mip_count = Some(header[5] >> 1).filter(|count| *count != 0);
 
-            (
-                header[7],
-                actual_mip_count,
-                BigEndian::read_u32(&header[8..]),
-                rest,
-            )
+            (header[7], BigEndian::read_u32(&header[8..]), rest)
         } else {
             let (header, rest) = bytes.split_at(6);
 
-            (0, None, BigEndian::read_u24(&header[3..]), rest)
+            (0, BigEndian::read_u24(&header[3..]), rest)
         };
 
         if length as usize > bytes.len() {
@@ -101,7 +95,6 @@ impl ATFTexture {
 
         let width = 1 << log_width;
         let height = 1 << log_height;
-        let mip_count = actual_mip_count.unwrap_or(mip_count);
 
         if mip_count == 0 {
             return Err(ATFError::InvalidData);

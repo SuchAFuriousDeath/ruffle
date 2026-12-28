@@ -5,4 +5,41 @@ ArgumentError: Error #3677: Texture decoding failed. Internal error.
 	at Test/upload()
 	at Test/testReservedMipCount()
 	at Test/onContextCreated()
-RustError("Unsupported ATF format: CompressedLossyAlpha")
+reserved mip count 1 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+reserved mip count 2 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+reserved mip count 3 to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testReservedMipCount()
+	at Test/onContextCreated()
+// Data that ends inside of the first mip
+0 records to compressedAlpha 4x4: no error
+1 records to compressedAlpha 4x4: no error
+4 records to compressedAlpha 4x4: no error
+16 records to compressedAlpha 4x4: no error
+record length 1000, 0 bytes to compressedAlpha 4x4: no error
+record length 1000, 1 bytes to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testCutData()
+	at Test/onContextCreated()
+record length 1000, 999 bytes to compressedAlpha 4x4: [class ArgumentError]
+ArgumentError: Error #3677: Texture decoding failed. Internal error.
+	at flash.display3D.textures::Texture/uploadCompressedTextureFromByteArray()
+	at Test/upload()
+	at Test/testCutData()
+	at Test/onContextCreated()
+// Formats
+RustError("Unsupported ATF format: Compressed")
