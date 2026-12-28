@@ -1,5 +1,5 @@
 num_ticks = 1
-known_failure.panic = "Failed to parse ATF texture"
+known_failure = true
 
 [player_options]
 with_renderer = { optional = false }

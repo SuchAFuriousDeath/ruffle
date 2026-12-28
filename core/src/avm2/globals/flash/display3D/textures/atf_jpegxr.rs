@@ -1,10 +1,13 @@
 use crate::avm2::activation::Activation;
 use crate::avm2::bytearray::ByteArrayStorage;
-use crate::avm2::error::{Error, make_error_3675, make_error_3679};
+use crate::avm2::error::{
+    Error, make_error_3675, make_error_3677, make_error_3679, make_range_error_3669,
+};
 use crate::avm2::object::{Object, TextureObject};
 use crate::avm2_stub_method;
 use lzma_rs::decompress::{Options, UnpackedSize};
 use lzma_rs::error::Error as LzmaError;
+use ruffle_render::atf::ATFError;
 use ruffle_render::atf::ATFTexture;
 use ruffle_render::atf::ATFTextureData;
 use ruffle_render::jpegxr;
@@ -17,9 +20,16 @@ pub fn do_compressed_upload<'gc>(
     is_cube: bool,
 ) -> Result<(), Error<'gc>> {
     let bytes = data.as_bytearray().unwrap();
-    let raw_atf = &ByteArrayStorage::bytes(&bytes)[byte_array_offset..];
+    let raw_atf = ByteArrayStorage::bytes(&bytes);
+    let Some(raw_atf) = raw_atf.get(byte_array_offset..) else {
+        return Err(make_range_error_3669(activation));
+    };
 
-    let atf_texture = ATFTexture::from_bytes(raw_atf).expect("Failed to parse ATF texture");
+    let atf_texture = match ATFTexture::from_bytes(raw_atf) {
+        Ok(atf_texture) => atf_texture,
+        Err(ATFError::DataTooShort) => return Err(make_range_error_3669(activation)),
+        Err(ATFError::InvalidData) => return Err(make_error_3677(activation)),
+    };
 
     if atf_texture.width != texture.handle().width()
         || atf_texture.height != texture.handle().height()
@@ -31,9 +41,15 @@ pub fn do_compressed_upload<'gc>(
         return Err(make_error_3675(activation));
     }
 
+    // TODO: Find out what Flash Player uploads when the data ends before the end of the first mip.
+    let first_face = &atf_texture.face_mip_data[0];
+    let Some(first_mip) = first_face.first() else {
+        return Ok(());
+    };
+
     // Just use the first mip level for now. We ignore the builtin format - the JPEG-XR format
     // appears to override it
-    let bitmap = match &atf_texture.face_mip_data[0][0] {
+    let bitmap = match first_mip {
         ATFTextureData::JpegXR(bytes) => {
             check_size(bytes, atf_texture.width, atf_texture.height);
             jpegxr::decode_rgba8(bytes)
@@ -142,7 +158,18 @@ pub fn do_compressed_upload<'gc>(
                     "uploadCompressedTextureFromByteArray",
                     "with empty DXT5 data in CompressedRawAlpha"
                 );
+
+                return Ok(());
             }
+
+            // A block of 4x4 pixels takes 16 bytes.
+            let expected_length =
+                atf_texture.width.div_ceil(4) * atf_texture.height.div_ceil(4) * 16;
+
+            if dxt5.len() != expected_length as usize {
+                return Err(make_error_3677(activation));
+            }
+
             dxt5.clone()
         }
         ATFTextureData::Unknown(_) => {

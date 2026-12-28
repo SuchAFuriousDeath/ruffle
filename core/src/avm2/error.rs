@@ -1214,12 +1214,31 @@ make_error_fn!(make_error_3671, 3671, argument_error);
 make_error_fn!(make_error_3692, 3692, error);
 make_error_fn!(make_error_3699, 3699, error);
 
+// Unlike `Context3D`, ATF texture uploads throw error 3669 as a `RangeError`.
+// This isn't used if the `jpegxr` feature is disabled, see
+// `globals::flash::display3D::textures::atf_jpegxr`
+make_error_fn!(
+    #[allow(dead_code)]
+    make_range_error_3669,
+    3669,
+    range_error
+);
+
 // This isn't used if the `jpegxr` feature is disabled, see
 // `globals::flash::display3D::textures::atf_jpegxr`
 make_error_fn!(
     #[allow(dead_code)]
     make_error_3675,
     3675,
+    argument_error
+);
+
+// This isn't used if the `jpegxr` feature is disabled, see
+// `globals::flash::display3D::textures::atf_jpegxr`
+make_error_fn!(
+    #[allow(dead_code)]
+    make_error_3677,
+    3677,
     argument_error
 );
 
