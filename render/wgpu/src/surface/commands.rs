@@ -376,7 +376,7 @@ impl CommandHandler for WgpuCommandHandler<'_, '_> {
             self.add_to_current(
                 &transform,
                 &mut None,
-                DrawVertices::CustomPosUvQuad(bytemuck::cast_slice(vertices)),
+                DrawVertices::CustomPosUvQuad(vertices),
                 command_builder,
             );
         };
