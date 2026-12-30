@@ -13,6 +13,10 @@ pub enum OpenType {
 
 /// User-defined events.
 pub enum RuffleEvent {
+    /// The next frame may be due.
+    #[cfg(windows)]
+    Tick,
+
     /// Indicates that a task is ready to be polled.
     TaskPoll(PlayerRunnable),
 

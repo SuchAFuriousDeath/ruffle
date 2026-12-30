@@ -49,6 +49,8 @@ struct MainWindow {
     loaded: LoadingState,
     time: Instant,
     next_frame_time: Option<Instant>,
+    #[cfg(windows)]
+    tick_timer_armed: bool,
     event_loop_proxy: EventLoopProxy<RuffleEvent>,
 }
 
@@ -381,6 +383,10 @@ impl MainWindow {
             }
         }
 
+        self.tick();
+    }
+
+    fn tick(&mut self) {
         // Core loop
         // [NA] This used to be called `MainEventsCleared`, but I think the behaviour is different now.
         // We should look at changing our tick to happen somewhere else if we see any behavioural problems.
@@ -397,6 +403,28 @@ impl MainWindow {
         }
 
         self.render_movie_if_needed();
+
+        #[cfg(windows)]
+        self.arm_tick_timer();
+    }
+
+    /// Windows runs its own message loop while the user moves or resizes the window. winit doesn't
+    /// call `about_to_wait` from there, but it does deliver user events.
+    #[cfg(windows)]
+    fn arm_tick_timer(&mut self) {
+        let Some(next_frame_time) = self.next_frame_time else {
+            return;
+        };
+
+        if std::mem::replace(&mut self.tick_timer_armed, true) {
+            return;
+        }
+
+        let event_loop = self.event_loop_proxy.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep_until(next_frame_time.into()).await;
+            let _ = event_loop.send_event(RuffleEvent::Tick);
+        });
     }
 
     fn handle_player_event(&mut self, event: PlayerEvent) -> bool {
@@ -592,6 +620,8 @@ impl ApplicationHandler<RuffleEvent> for App {
                 modifiers: Modifiers::default(),
                 time: Instant::now(),
                 next_frame_time: None,
+                #[cfg(windows)]
+                tick_timer_armed: false,
                 event_loop_proxy,
             });
         }
@@ -603,6 +633,12 @@ impl ApplicationHandler<RuffleEvent> for App {
         enter_runtime!(self);
 
         match (&mut self.main_window, event) {
+            #[cfg(windows)]
+            (Some(main_window), RuffleEvent::Tick) => {
+                main_window.tick_timer_armed = false;
+                main_window.tick();
+            }
+
             (Some(main_window), RuffleEvent::TaskPoll(task)) => main_window.player.poll(task),
 
             (Some(main_window), RuffleEvent::OnMetadata(swf_header)) => {
