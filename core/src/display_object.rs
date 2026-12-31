@@ -955,23 +955,22 @@ pub fn render_base<'gc>(
         context.transform_stack.push(&transform);
     }
 
+    // A mask is made of the shapes in it, without their blend modes, cached bitmaps or filters.
+    let drawing_mask = context.commands.drawing_mask();
+
     let blend_mode = this.blend_mode();
     // Unknown blend modes are drawn as normal.
-    let original_commands = if !matches!(
-        blend_mode,
-        ExtendedBlendMode::Normal | ExtendedBlendMode::Unknown(_)
-    ) {
-        let nested = context.commands.nested();
-        Some(std::mem::replace(&mut context.commands, nested))
+    let original_commands = if !drawing_mask
+        && !matches!(
+            blend_mode,
+            ExtendedBlendMode::Normal | ExtendedBlendMode::Unknown(_)
+        ) {
+        Some(std::mem::take(&mut context.commands))
     } else {
         None
     };
 
-    // A mask is made of the shapes in it, not of cached bitmaps or filters.
-    let cache_info = if context.use_bitmap_cache
-        && this.is_bitmap_cached()
-        && !context.commands.drawing_mask()
-    {
+    let cache_info = if context.use_bitmap_cache && this.is_bitmap_cached() && !drawing_mask {
         let mut cache_info: Option<DrawCacheInfo> = None;
         let base_transform = context.transform_stack.transform();
         let bounds: Rectangle<Twips> = this.render_bounds_with_transform(
