@@ -6,7 +6,7 @@ use crate::avm2::{
     Multiname as Avm2Multiname, Object as Avm2Object, StageObject as Avm2StageObject, TObject as _,
     Value as Avm2Value,
 };
-use crate::context::{RenderContext, UpdateContext};
+use crate::context::{RenderContext, Slicing, UpdateContext};
 use crate::drawing::Drawing;
 use crate::fixed16_math::Fixed16Ext;
 use crate::string::{AvmString, WString};
@@ -956,11 +956,13 @@ pub fn render_base<'gc>(
         context.transform_stack.push(&transform);
     }
 
-    // Flash Player doesn't slice stencil masks.
-    let scale9 = if context.commands.drawing_mask() {
-        None
+    let slicing = if matches!(context.slicing, Slicing::InStencilMask) {
+        Slicing::InStencilMask
     } else {
-        this.scale9(context.scale9(), &options)
+        match this.scale9(context.scale9(), &options) {
+            Some(scale9) => Slicing::Sliced(scale9),
+            None => Slicing::Unsliced,
+        }
     };
 
     let blend_mode = this.blend_mode();
@@ -1094,7 +1096,7 @@ pub fn render_base<'gc>(
                 use_bitmap_cache: true,
                 stage: context.stage,
                 player_runtime: context.player_runtime,
-                scale9_stack: vec![scale9],
+                slicing,
             };
             this.render_self(&mut offscreen_context);
             offscreen_context.cache_draws.push(BitmapCacheEntry {
@@ -1147,9 +1149,9 @@ pub fn render_base<'gc>(
             this,
             context,
             |context| {
-                context.scale9_stack.push(scale9);
+                let outer_slicing = std::mem::replace(&mut context.slicing, slicing);
                 this.render_self(context);
-                context.scale9_stack.pop();
+                context.slicing = outer_slicing;
             },
             &options,
         );
@@ -1217,8 +1219,7 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
         });
     }
 
-    // The mask isn't sliced by the grid of this object's parent.
-    context.scale9_stack.push(None);
+    let outer_slicing = context.slicing;
 
     let mask = this.get_render_mask();
     let mut mask_transform = ruffle_render::transform::Transform::default();
@@ -1231,7 +1232,9 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
     if let RenderMask::Stencil(m) = mask {
         context.commands.push_mask();
         context.transform_stack.push(&mask_transform);
+        context.slicing = Slicing::InStencilMask;
         m.render_self(context);
+        context.slicing = outer_slicing;
         context.transform_stack.pop();
         context.commands.activate_mask();
     }
@@ -1267,7 +1270,12 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
             apply_matrix: false,
             ..Default::default()
         };
+        // The mask isn't sliced by the grid of this object's parent.
+        if matches!(context.slicing, Slicing::Sliced(_)) {
+            context.slicing = Slicing::Unsliced;
+        }
         m.render_with_options(context, options);
+        context.slicing = outer_slicing;
         context.transform_stack.pop();
 
         let mask_commands = std::mem::replace(&mut context.commands, original_commands);
@@ -1290,12 +1298,12 @@ pub fn apply_standard_mask_and_scroll<'gc, F>(
     if let RenderMask::Stencil(m) = mask {
         context.commands.deactivate_mask();
         context.transform_stack.push(&mask_transform);
+        context.slicing = Slicing::InStencilMask;
         m.render_self(context);
+        context.slicing = outer_slicing;
         context.transform_stack.pop();
         context.commands.pop_mask();
     }
-
-    context.scale9_stack.pop();
 
     if scroll_rect_matrix.is_some() {
         // Remove the translation that we pushed

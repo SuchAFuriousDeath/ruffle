@@ -1771,7 +1771,7 @@ pub fn draw<'gc>(
         use_bitmap_cache: false,
         stage: context.stage,
         player_runtime: context.avm2.player_runtime,
-        scale9_stack: Vec::new(),
+        slicing: Default::default(),
     };
 
     let clip_mat = clip_rect.map(|clip_rect| {

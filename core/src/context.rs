@@ -573,6 +573,15 @@ impl Default for ActionQueue<'_> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Slicing {
+    #[default]
+    Unsliced,
+    Sliced(Scale9),
+    /// Flash Player doesn't slice anything in a stencil mask.
+    InStencilMask,
+}
+
 /// Shared data used during rendering.
 /// `Player` creates this when it renders a frame and passes it down to display objects.
 ///
@@ -612,9 +621,8 @@ pub struct RenderContext<'a, 'gc> {
     /// The runtime we're emulating (Flash Player or AIR).
     pub player_runtime: PlayerRuntime,
 
-    /// How each object being rendered is 9-sliced, from the outermost to the current one;
-    /// `None` where it isn't.
-    pub scale9_stack: Vec<Option<Scale9>>,
+    /// How the object being rendered is 9-sliced, which its shape children inherit.
+    pub slicing: Slicing,
 }
 
 impl<'gc> RenderContext<'_, 'gc> {
@@ -625,9 +633,11 @@ impl<'gc> RenderContext<'_, 'gc> {
         self.gc_context
     }
 
-    /// How the object being rendered is 9-sliced, which its shape children inherit.
     pub fn scale9(&self) -> Option<Scale9> {
-        self.scale9_stack.last().copied().flatten()
+        match self.slicing {
+            Slicing::Sliced(scale9) => Some(scale9),
+            Slicing::Unsliced | Slicing::InStencilMask => None,
+        }
     }
 
     /// Draw a rectangle outline.
