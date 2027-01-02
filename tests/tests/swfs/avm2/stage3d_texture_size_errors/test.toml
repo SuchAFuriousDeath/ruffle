@@ -1,5 +1,4 @@
 num_ticks = 3
-known_failure.panic = "Dimension X is zero"
 
 [player_options]
 with_renderer = { optional = false }
